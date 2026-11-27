@@ -58,6 +58,15 @@ export const albumPhotos: AlbumPhoto[] = [
     },
   },
   {
+    file: 'encontro_embaixadores_google2',
+    width: 1920,
+    height: 1281,
+    caption: {
+      pt: 'Grupo no encontro dos Embaixadores Estudantis do Google',
+      en: 'Group at the Google Student Ambassadors gathering',
+    },
+  },
+  {
     file: 'abertura_aws_eu',
     width: 1440,
     height: 1920,
