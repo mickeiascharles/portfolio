@@ -220,4 +220,13 @@ export const albumPhotos: AlbumPhoto[] = [
       en: 'Computer Science class in the lab',
     },
   },
+  {
+    file: 'MERGE_DF',
+    width: 1920,
+    height: 1280,
+    caption: {
+      pt: 'Participantes do MERGE-DF no CEUB',
+      en: 'Attendees at MERGE-DF at CEUB',
+    },
+  },
 ];
