@@ -513,6 +513,16 @@ int main(void) {
       sideImageAlt: 'Imagem lateral de projetos',
       items: [
         {
+          title: 'DEVGEM',
+          logo: 'assets/projetos/web/DEVGEM.webp',
+          description:
+            'Oficina pratica ministrada no DevFest 2026 Brasilia (GDG Brasilia) sobre publicacao no Google Cloud (Firebase Hosting) e orquestracao multiagente com Maestri e Gemini CLI, do deploy manual ao fluxo automatizado com supervisao humana.',
+          links: [
+            hostingLink('hospedagem', 'https://mickeiascharles.github.io/DEVGEM/'),
+            repositoryLink('repositório', 'https://github.com/mickeiascharles/DEVGEM'),
+          ],
+        },
+        {
           title: 'FOMO',
           logo: 'assets/projetos/web/fomo.webp',
           subLogo: { src: 'assets/projetos/web/VeritAI.webp', alt: 'VeritAI' },
@@ -1187,6 +1197,16 @@ int main(void) {
     projects: {
       sideImageAlt: 'Side image for projects',
       items: [
+        {
+          title: 'DEVGEM',
+          logo: 'assets/projetos/web/DEVGEM.webp',
+          description:
+            'Practical workshop delivered at DevFest 2026 Brasília (GDG Brasília) on publishing to Google Cloud (Firebase Hosting) and multi-agent orchestration with Maestri and Gemini CLI, from manual deployment to an automated workflow with human supervision.',
+          links: [
+            hostingLink('hosting', 'https://mickeiascharles.github.io/DEVGEM/'),
+            repositoryLink('repository', 'https://github.com/mickeiascharles/DEVGEM'),
+          ],
+        },
         {
           title: 'FOMO',
           logo: 'assets/projetos/web/fomo.webp',
