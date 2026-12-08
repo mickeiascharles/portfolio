@@ -229,4 +229,37 @@ export const albumPhotos: AlbumPhoto[] = [
       en: 'Attendees at MERGE-DF at CEUB',
     },
   },
+  {
+    file: 'devfest',
+    width: 1280,
+    height: 854,
+    caption: { pt: 'DevFest Brasília 2026', en: 'DevFest Brasília 2026' },
+  },
+  {
+    file: 'apresentacao_devgem_devfest',
+    width: 720,
+    height: 1280,
+    caption: {
+      pt: 'Apresentando o DEVGEM no DevFest',
+      en: 'Presenting DEVGEM at DevFest',
+    },
+  },
+  {
+    file: 'apresentacao_devfest_gdg',
+    width: 1280,
+    height: 854,
+    caption: {
+      pt: 'Apresentando no DevFest do GDG',
+      en: 'Presenting at the GDG DevFest',
+    },
+  },
+  {
+    file: 'coffebreak_devfest',
+    width: 1280,
+    height: 854,
+    caption: {
+      pt: 'Participantes no coffee break do DevFest',
+      en: 'Attendees at the DevFest coffee break',
+    },
+  },
 ];
