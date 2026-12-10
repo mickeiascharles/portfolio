@@ -3,7 +3,8 @@
     <button
       type="button"
       class="run-btn"
-      (click)="openTerminal()"
+      #runButton
+      (click)="openGame()"
       [title]="language.text().home.runButtonTitle"
     >
       <i class="bi bi-play-fill"></i>
@@ -25,35 +26,5 @@
     />
   </div>
 
-  <div class="terminal-overlay" *ngIf="isTerminalOpen" (click)="closeTerminal()">
-    <div
-      class="terminal-window"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="terminal-title"
-      (click)="$event.stopPropagation()"
-    >
-      <div class="terminal-header">
-        <div id="terminal-title" class="terminal-title">
-          <span class="terminal-luzes" aria-hidden="true"><i></i><i></i><i></i></span>
-          <i class="bi bi-terminal-fill"></i>
-          <span>{{ language.text().home.terminalTitle }}</span>
-        </div>
-        <button
-          type="button"
-          class="close-btn"
-          [attr.aria-label]="language.text().home.closeTerminalLabel"
-          (click)="closeTerminal()"
-        >
-          <i class="bi bi-x-lg"></i>
-        </button>
-      </div>
-
-      <div class="terminal-body" #terminalBody>
-        <p *ngFor="let line of displayedLines" [class]="line.cssClass">
-          {{ line.text }}
-        </p>
-      </div>
-    </div>
-  </div>
+  <app-runner-game *ngIf="isGameOpen()" (closed)="closeGame()" />
 </section>

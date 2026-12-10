@@ -2,9 +2,35 @@ import { computed, effect, Injectable, signal } from '@angular/core';
 
 export type LanguageCode = 'pt' | 'en';
 
-export type TerminalLine = {
-  text: string;
-  cssClass: string;
+export type RunnerObstacleId =
+  | 'college'
+  | 'bills'
+  | 'deadlines'
+  | 'bugs'
+  | 'dating'
+  | 'email'
+  | 'meeting';
+
+type RunnerGameCopy = {
+  windowTitle: string;
+  closeLabel: string;
+  canvasLabel: string;
+  bestLabel: string;
+  scoreLabel: string;
+  readyTitle: string;
+  readyHint: string;
+  controlsHint: string;
+  duckButton: string;
+  jumpButton: string;
+  gameOverTitle: string;
+  obstaclePrefix: string;
+  newRecordBadge: string;
+  restartButton: string;
+  liveStarted: string;
+  liveGameOverPrefix: string;
+  liveBestPrefix: string;
+  liveNewRecord: string;
+  obstacles: Record<RunnerObstacleId, string>;
 };
 
 type ProjectLink = {
@@ -77,10 +103,8 @@ type SiteCopy = {
     runButton: string;
     runButtonTitle: string;
     characterAlt: string;
-    terminalTitle: string;
-    closeTerminalLabel: string;
+    runnerGame: RunnerGameCopy;
     codeSample: string;
-    terminalLines: TerminalLine[];
   };
   about: {
     profileAlt: string;
@@ -176,9 +200,36 @@ const translations: Record<LanguageCode, SiteCopy> = {
     home: {
       runButton: 'Compilar / Rodar',
       runButtonTitle: 'Compilar e rodar',
+      runnerGame: {
+        windowTitle: 'MICK RUN // ./vida',
+        closeLabel: 'Fechar jogo',
+        canvasLabel: 'Jogo de corrida infinita do Mickeias',
+        bestLabel: 'RECORDE',
+        scoreLabel: 'PONTOS',
+        readyTitle: 'PRONTO PARA CORRER',
+        readyHint: '↑ / ESPAÇO: PULAR · ↓ / S: ABAIXAR · TOQUE OU DESLIZE',
+        controlsHint: 'ESPAÇO / ↑ / W: PULAR · ↓ / S: ABAIXAR · ESC: FECHAR',
+        duckButton: 'ABAIXAR',
+        jumpButton: 'PULAR',
+        gameOverTitle: 'FIM DE JOGO',
+        obstaclePrefix: 'OBSTÁCULO',
+        newRecordBadge: 'NOVO RECORDE',
+        restartButton: 'RECOMEÇAR',
+        liveStarted: 'Jogo iniciado.',
+        liveGameOverPrefix: 'Fim de jogo. Pontuação',
+        liveBestPrefix: 'Recorde',
+        liveNewRecord: 'Novo recorde!',
+        obstacles: {
+          college: 'FACULDADE',
+          bills: 'CONTAS',
+          deadlines: 'PRAZOS',
+          bugs: 'BUGS',
+          dating: 'NAMORO',
+          email: 'E-MAIL',
+          meeting: 'REUNIÃO',
+        },
+      },
       characterAlt: 'Ilustração Mickeias',
-      terminalTitle: 'Terminal - ./Historia_Mickeias.c',
-      closeTerminalLabel: 'Fechar terminal',
       codeSample: String.raw`/*
   Historia_Mickeias.c
   Um programa em C que representa a história de vida do desenvolvedor (Mickeias).
@@ -358,122 +409,6 @@ int main(void) {
 
     return 0;
 }`,
-      terminalLines: [
-        { text: 'C:\\Users\\Mickeias\\Dev> gcc Historia_Mickeias.c', cssClass: 'cmd-line' },
-        { text: ' ', cssClass: '' },
-        { text: '========================================', cssClass: '' },
-        { text: 'Nome: Mickeias Charles de Oliveira Paiva', cssClass: '' },
-        {
-          text: 'Atuação: Desenvolvedor e Arquiteto de Softwares e Inteligência Artificial',
-          cssClass: '',
-        },
-        {
-          text: 'Áreas: IA aplicada, Machine Learning, redes neurais, Deep Learning e análise de dados.',
-          cssClass: '',
-        },
-        {
-          text: 'Full Stack, arquitetura de software, integração de sistemas e QA manual e automatizado.',
-          cssClass: '',
-        },
-        {
-          text: 'Git, versionamento, metodologias ágeis; design como hobby, produto e UX/UI.',
-          cssClass: '',
-        },
-        {
-          text: 'Ferramentas: PyTorch, Keras, Kubernetes, Jupyter Notebook, Google Colab, TensorFlow e Scikit-learn.',
-          cssClass: '',
-        },
-        {
-          text: 'Formação: Ciência da Computação na Universidade Católica de Brasília (UCB).',
-          cssClass: '',
-        },
-        { text: 'Nascimento: 03/10/2001 - Brasília, Brasil', cssClass: '' },
-        { text: '========================================', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: 'Gostos favoritos:', cssClass: '' },
-        { text: ' - GTA San Andreas (Jogo)', cssClass: '' },
-        { text: ' - Elden Ring (Jogo)', cssClass: '' },
-        { text: " - Assassin's Creed: Valhalla (Jogo)", cssClass: '' },
-        { text: ' - Harry Potter (Filme)', cssClass: '' },
-        { text: ' - Game of Thrones & House of the Dragon (Série)', cssClass: '' },
-        { text: ' - Stranger Things (Série)', cssClass: '' },
-        { text: ' - Breaking Bad (Série)', cssClass: '' },
-        { text: ' - Silicon Valley (Série)', cssClass: '' },
-        { text: ' - Vikings (Série)', cssClass: '' },
-        { text: ' - O Alquimista (Livro)', cssClass: '' },
-        { text: ' - A Sutil arte de ligar o F*da-se (Livro)', cssClass: '' },
-        { text: ' - Código Limpo (Livro)', cssClass: '' },
-        { text: ' - HomoDeus (Livro)', cssClass: '' },
-        { text: '------------', cssClass: '' },
-        { text: 'Ídolos e inspirações:', cssClass: '' },
-        { text: ' - Travis Scott (Artista)', cssClass: '' },
-        { text: ' - Djavan (Cantor e Compositor)', cssClass: '' },
-        { text: ' - Alan Turing (Pai da Computação)', cssClass: '' },
-        { text: ' - George R.R. Martin (Escritor)', cssClass: '' },
-        { text: ' - Machado de Assis (Escritor)', cssClass: '' },
-        { text: ' - Hideo Kojima (Diretor de Games)', cssClass: '' },
-        { text: ' - Hidetaka Miyazaki (Diretor de Games)', cssClass: '' },
-        { text: '------------', cssClass: '' },
-        { text: 'Linha do tempo (eventos registrados):', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[03/10/2001] Nascimento', cssClass: '' },
-        { text: '   Nascimento em Brasília.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2008] Interesse por tecnologia e jogos', cssClass: '' },
-        { text: '   Infância marcada por curiosidade; GTA e AC formaram gosto.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[06/11/2022] Fez Auto-Escola', cssClass: '' },
-        { text: '   Tirou habilitação.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[06/11/2022] Fãs e shows de Travis Scott', cssClass: '' },
-        { text: '   Primavera Sound (SP) e Rock in Rio.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2024] Entrada na faculdade de Ciência da Computação', cssClass: '' },
-        { text: '   Início de projetos práticos vendo código como arte.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Projeto: ListBeat', cssClass: '' },
-        { text: '   App inspirado no Letterboxd para música (SwiftUI).', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Projeto: Rolê', cssClass: '' },
-        { text: '   Rede social cultural (Projeto Acadêmico).', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Trabalhos e estudos em diversas tecnologias', cssClass: '' },
-        { text: '   Exp: Swift, Java, JS, C, HTML, CSS, TS, SQL, Web Dev.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Projeto: Hubbies', cssClass: '' },
-        { text: '   Plataforma de conexão universitária e portfólio.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2025] Projeto: Beatfy', cssClass: '' },
-        { text: '   Rede social musical integrada ao Spotify com Machine Learning.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/07/2026] Estágio Fullstack na INFRA S.A.', cssClass: '' },
-        { text: '   Web/mobile, Robot Framework, testes manuais e code reviews.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Estágio Fullstack na CAIXA', cssClass: '' },
-        { text: '   APIs, banco de dados, testes, Git e colaboração ágil.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Residência em IA na UnB', cssClass: '' },
-        { text: '   Especialização em Inteligência Artificial.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Core Team AWS Student Builder Group', cssClass: '' },
-        { text: '   Coordenação de comunidade, eventos e networking em nuvem.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Embaixador Estudantil Google', cssClass: '' },
-        { text: '   Workshops e engajamento tecnológico no campus.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2026] Comunidades técnicas', cssClass: '' },
-        { text: '   Membro da SBC e da ACM.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/09/2026] GCI World 2026 September', cssClass: '' },
-        {
-          text: '   Curso internacional técnico e prático na Universidade de Tokyo, Matsuo-Iwasawa Laboratory.',
-          cssClass: '',
-        },
-        { text: '------------', cssClass: '' },
-        { text: 'ACOMPANHE PARA AS MINHAS PRÓXIMAS AVENTURAS.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: 'C:\\Users\\Mickeias\\Dev> _', cssClass: 'cmd-line blink' },
-      ],
     },
     about: {
       profileAlt: 'Foto de Mickeias',
@@ -858,9 +793,36 @@ int main(void) {
     home: {
       runButton: 'Compile / Run',
       runButtonTitle: 'Compile and run',
+      runnerGame: {
+        windowTitle: 'MICK RUN // ./life',
+        closeLabel: 'Close game',
+        canvasLabel: 'Mickeias endless runner game',
+        bestLabel: 'BEST',
+        scoreLabel: 'SCORE',
+        readyTitle: 'READY TO RUN',
+        readyHint: '↑ / SPACE: JUMP · ↓ / S: DUCK · TAP OR SWIPE',
+        controlsHint: 'SPACE / ↑ / W: JUMP · ↓ / S: DUCK · ESC: CLOSE',
+        duckButton: 'DUCK',
+        jumpButton: 'JUMP',
+        gameOverTitle: 'GAME OVER',
+        obstaclePrefix: 'OBSTACLE',
+        newRecordBadge: 'NEW RECORD',
+        restartButton: 'RESTART',
+        liveStarted: 'Game started.',
+        liveGameOverPrefix: 'Game over. Score',
+        liveBestPrefix: 'Best',
+        liveNewRecord: 'New record!',
+        obstacles: {
+          college: 'COLLEGE',
+          bills: 'BILLS',
+          deadlines: 'DEADLINES',
+          bugs: 'BUGS',
+          dating: 'DATING',
+          email: 'EMAIL',
+          meeting: 'MEETING',
+        },
+      },
       characterAlt: 'Mickeias illustration',
-      terminalTitle: 'Terminal - ./Life_Mickeias.c',
-      closeTerminalLabel: 'Close terminal',
       codeSample: String.raw`/*
   Life_Mickeias.c
   A C program that represents the developer's life story (Mickeias).
@@ -1040,125 +1002,6 @@ int main(void) {
 
     return 0;
 }`,
-      terminalLines: [
-        { text: 'C:\\Users\\Mickeias\\Dev> gcc Life_Mickeias.c', cssClass: 'cmd-line' },
-        { text: ' ', cssClass: '' },
-        { text: '========================================', cssClass: '' },
-        { text: 'Name: Mickeias Charles de Oliveira Paiva', cssClass: '' },
-        {
-          text: 'Role: Software and Artificial Intelligence Developer and Architect',
-          cssClass: '',
-        },
-        {
-          text: 'Expertise: applied AI, Machine Learning, neural networks, Deep Learning and data analysis.',
-          cssClass: '',
-        },
-        {
-          text: 'Full Stack, software architecture, systems integration, manual and automated QA.',
-          cssClass: '',
-        },
-        {
-          text: 'Git, version control, agile methodologies; design as a hobby, product and UX/UI.',
-          cssClass: '',
-        },
-        {
-          text: 'Tools: PyTorch, Keras, Kubernetes, Jupyter Notebook, Google Colab, TensorFlow and Scikit-learn.',
-          cssClass: '',
-        },
-        {
-          text: 'Education: Computer Science at the Catholic University of Brasília (UCB).',
-          cssClass: '',
-        },
-        { text: 'Birth: 03/10/2001 - Brasilia, Brazil', cssClass: '' },
-        { text: '========================================', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: 'Favorite things:', cssClass: '' },
-        { text: ' - GTA San Andreas (Game)', cssClass: '' },
-        { text: ' - Elden Ring (Game)', cssClass: '' },
-        { text: " - Assassin's Creed: Valhalla (Game)", cssClass: '' },
-        { text: ' - Harry Potter (Movie)', cssClass: '' },
-        { text: ' - Game of Thrones & House of the Dragon (Series)', cssClass: '' },
-        { text: ' - Stranger Things (Series)', cssClass: '' },
-        { text: ' - Breaking Bad (Series)', cssClass: '' },
-        { text: ' - Silicon Valley (Series)', cssClass: '' },
-        { text: ' - Vikings (Series)', cssClass: '' },
-        { text: ' - The Alchemist (Book)', cssClass: '' },
-        { text: ' - The Subtle Art of Not Giving a F*ck (Book)', cssClass: '' },
-        { text: ' - Clean Code (Book)', cssClass: '' },
-        { text: ' - Homo Deus (Book)', cssClass: '' },
-        { text: '------------', cssClass: '' },
-        { text: 'Idols and inspirations:', cssClass: '' },
-        { text: ' - Travis Scott (Artist)', cssClass: '' },
-        { text: ' - Djavan (Singer and songwriter)', cssClass: '' },
-        { text: ' - Alan Turing (Father of Computing)', cssClass: '' },
-        { text: ' - George R.R. Martin (Writer)', cssClass: '' },
-        { text: ' - Machado de Assis (Writer)', cssClass: '' },
-        { text: ' - Hideo Kojima (Game Director)', cssClass: '' },
-        { text: ' - Hidetaka Miyazaki (Game Director)', cssClass: '' },
-        { text: '------------', cssClass: '' },
-        { text: 'Timeline (registered events):', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[03/10/2001] Birth', cssClass: '' },
-        { text: '   Born in Brasilia.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2008] Interest in technology and games', cssClass: '' },
-        { text: '   Childhood marked by curiosity; GTA and AC shaped his taste.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[06/11/2022] Driving school', cssClass: '' },
-        { text: "   Earned a driver's license.", cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[06/11/2022] Travis Scott fan and concerts', cssClass: '' },
-        { text: '   Primavera Sound (SP) and Rock in Rio.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2024] Started Computer Science college', cssClass: '' },
-        { text: '   Started practical projects, seeing code as art.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Project: ListBeat', cssClass: '' },
-        { text: '   App inspired by Letterboxd for music (SwiftUI).', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Project: Role', cssClass: '' },
-        { text: '   Cultural social network (Academic Project).', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Work and studies across several technologies', cssClass: '' },
-        { text: '   Exp: Swift, Java, JS, C, HTML, CSS, TS, SQL, Web Dev.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2024] Project: Hubbies', cssClass: '' },
-        { text: '   University connection and portfolio platform.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2025] Project: Beatfy', cssClass: '' },
-        {
-          text: '   Music social network integrated with Spotify and Machine Learning.',
-          cssClass: '',
-        },
-        { text: ' ', cssClass: '' },
-        { text: '[00/07/2026] Fullstack internship at INFRA S.A.', cssClass: '' },
-        { text: '   Web/mobile, Robot Framework, manual tests and code reviews.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Fullstack internship at CAIXA', cssClass: '' },
-        { text: '   APIs, databases, testing, Git and agile collaboration.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] AI residency at UnB', cssClass: '' },
-        { text: '   Specialization in Artificial Intelligence.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Core Team AWS Student Builder Group', cssClass: '' },
-        { text: '   Community coordination, events and cloud networking.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/08/2026] Google Student Ambassador', cssClass: '' },
-        { text: '   Workshops and campus technology engagement.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/00/2026] Technical communities', cssClass: '' },
-        { text: '   Member of SBC and ACM.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: '[00/09/2026] GCI World 2026 September', cssClass: '' },
-        {
-          text: '   International technical and practical course at the University of Tokyo, Matsuo-Iwasawa Laboratory.',
-          cssClass: '',
-        },
-        { text: '------------', cssClass: '' },
-        { text: 'FOLLOW ALONG FOR MY NEXT ADVENTURES.', cssClass: '' },
-        { text: ' ', cssClass: '' },
-        { text: 'C:\\Users\\Mickeias\\Dev> _', cssClass: 'cmd-line blink' },
-      ],
     },
     about: {
       profileAlt: 'Photo of Mickeias',

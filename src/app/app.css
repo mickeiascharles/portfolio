@@ -55,7 +55,7 @@
   position: relative;
 }
 
-.layout-frame:has(.terminal-overlay) app-rastro-cursor {
+.layout-frame:has(.runner-overlay) app-rastro-cursor {
   display: none;
 }
 
