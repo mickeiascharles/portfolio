@@ -2,6 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LanguageService } from '../../../services/language';
 import { RunnerGameComponent } from './runner-game';
+import { RunnerAudio } from './runner-audio';
 
 describe('RunnerGameComponent', () => {
   let fixture: ComponentFixture<RunnerGameComponent>;
@@ -10,6 +11,7 @@ describe('RunnerGameComponent', () => {
 
   beforeEach(async () => {
     localStorage.removeItem('portfolio-runner-high-score');
+    localStorage.removeItem('portfolio-runner-muted');
     await TestBed.configureTestingModule({
       imports: [RunnerGameComponent],
       providers: [provideZonelessChangeDetection()],
@@ -48,6 +50,113 @@ describe('RunnerGameComponent', () => {
     expect(component.copy().obstacles.meeting).toBe('MEETING');
     expect(component.copy().duckButton).toBe('DUCK');
     expect(component.copy().gameOverTitle).toBe('GAME OVER');
+  });
+
+  it('localizes and persists mute without creating audio before a gesture', () => {
+    const audio = (component as any).audio;
+    const unlock = spyOn(audio, 'unlock').and.callThrough();
+    const button = fixture.nativeElement.querySelector('.runner-mute') as HTMLButtonElement;
+    expect(unlock).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-label')).toBe('Silenciar som');
+    component.toggleMute();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-label')).toBe('Ativar som');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.classList.contains('is-muted')).toBeTrue();
+    expect(localStorage.getItem('portfolio-runner-muted')).toBe('1');
+    component.toggleMute();
+    fixture.detectChanges();
+    expect(localStorage.getItem('portfolio-runner-muted')).toBe('0');
+    language.setLanguage('en');
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-label')).toBe('Mute sound');
+    component.toggleMute();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-label')).toBe('Unmute sound');
+  });
+
+  it('plays duck sound only on transition and does not mute for reduced motion', () => {
+    const playDuck = spyOn((component as any).audio, 'playDuck');
+    (component as any).reducedMotion = true;
+    component.jump();
+    component.startDuck();
+    component.startDuck();
+    expect(playDuck).toHaveBeenCalledTimes(1);
+    expect(component.isMuted()).toBeFalse();
+  });
+
+  it('uses proportional mobile canvas sizing and preserves desktop height', () => {
+    const originalWidth = window.innerWidth;
+    (component as any).stage = {
+      nativeElement: { getBoundingClientRect: () => ({ width: 390, height: 632 }) },
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    try {
+      (component as any).syncCanvasSize();
+      expect((component as any).logicalHeight).toBe(972);
+      expect((component as any).worldOffsetY).toBe(600);
+      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+      const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
+      expect(transform.a).toBe(transform.d);
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
+      (component as any).syncCanvasSize();
+      expect((component as any).logicalHeight).toBe(240);
+      expect((component as any).worldOffsetY).toBe(0);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+    }
+  });
+
+  it('cleans resize observer and listeners when closed', () => {
+    const observer = jasmine.createSpyObj<ResizeObserver>('ResizeObserver', ['disconnect']);
+    (component as any).resizeObserver = observer;
+    const removeWindowListener = spyOn(window, 'removeEventListener').and.callThrough();
+    const removeDocumentListener = spyOn(document, 'removeEventListener').and.callThrough();
+    component.close();
+    expect(observer.disconnect).toHaveBeenCalled();
+    expect(removeWindowListener).toHaveBeenCalledWith('resize', (component as any).onResize);
+    expect(removeWindowListener).toHaveBeenCalledWith('orientationchange', (component as any).onResize);
+    expect(removeDocumentListener).toHaveBeenCalledWith('visibilitychange', (component as any).onVisibilityChange);
+  });
+
+  it('handles blocked mute storage writes without failing', () => {
+    spyOn(Storage.prototype, 'setItem').and.throwError('blocked');
+    expect(() => component.toggleMute()).not.toThrow();
+    expect(component.isMuted()).toBeTrue();
+  });
+
+  it('falls back safely when Web Audio is unavailable or cannot initialize', () => {
+    const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    const webkitDescriptor = Object.getOwnPropertyDescriptor(window, 'webkitAudioContext');
+    try {
+      Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
+      Object.defineProperty(window, 'webkitAudioContext', { configurable: true, value: undefined });
+      const unavailable = new RunnerAudio();
+      expect(() => unavailable.playJump()).not.toThrow();
+      expect(() => unavailable.dispose()).not.toThrow();
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () { throw new Error('blocked'); },
+      });
+      const broken = new RunnerAudio();
+      expect(() => broken.playJump()).not.toThrow();
+      expect(() => broken.dispose()).not.toThrow();
+    } finally {
+      if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
+      if (webkitDescriptor) Object.defineProperty(window, 'webkitAudioContext', webkitDescriptor);
+    }
+  });
+
+  it('pauses music when the document becomes hidden', () => {
+    const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+    const stopMusic = spyOn((component as any).audio, 'stopMusic');
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(stopMusic).toHaveBeenCalled();
+    } finally {
+      if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden);
+    }
   });
 
   it('starts with keyboard controls and prevents keyboard scrolling', () => {
@@ -340,5 +449,14 @@ describe('RunnerGameComponent', () => {
     fixture.destroy();
     expect(removeListener).toHaveBeenCalledWith('keyup', (component as any).onKeyUp);
     expect(removeListener).toHaveBeenCalledWith('blur', (component as any).onWindowBlur);
+  });
+
+  it('disposes audio and disconnects resize observer on destroy', () => {
+    const observer = jasmine.createSpyObj<ResizeObserver>('ResizeObserver', ['disconnect']);
+    const dispose = spyOn((component as any).audio, 'dispose');
+    (component as any).resizeObserver = observer;
+    fixture.destroy();
+    expect(observer.disconnect).toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalled();
   });
 });

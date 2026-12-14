@@ -14,6 +14,8 @@ export type RunnerObstacleId =
 type RunnerGameCopy = {
   windowTitle: string;
   closeLabel: string;
+  muteLabel: string;
+  unmuteLabel: string;
   canvasLabel: string;
   bestLabel: string;
   scoreLabel: string;
@@ -203,6 +205,8 @@ const translations: Record<LanguageCode, SiteCopy> = {
       runnerGame: {
         windowTitle: 'MICK RUN // ./vida',
         closeLabel: 'Fechar jogo',
+        muteLabel: 'Silenciar som',
+        unmuteLabel: 'Ativar som',
         canvasLabel: 'Jogo de corrida infinita do Mickeias',
         bestLabel: 'RECORDE',
         scoreLabel: 'PONTOS',
@@ -733,6 +737,10 @@ int main(void) {
           src: 'assets/curriculo/certificado_samsung_ocean.jpg',
           alt: 'Certificado Introdução à Otimização e Computação Evolucionária do Samsung Ocean',
         },
+        {
+          src: 'assets/curriculo/certificado_palestrante_devfest.jpg',
+          alt: 'Certificado de Palestrante no DevFest 2026 do GDG Brasília',
+        },
       ],
       recommendations: [
         {
@@ -796,6 +804,8 @@ int main(void) {
       runnerGame: {
         windowTitle: 'MICK RUN // ./life',
         closeLabel: 'Close game',
+        muteLabel: 'Mute sound',
+        unmuteLabel: 'Unmute sound',
         canvasLabel: 'Mickeias endless runner game',
         bestLabel: 'BEST',
         scoreLabel: 'SCORE',
@@ -1324,6 +1334,10 @@ int main(void) {
         {
           src: 'assets/curriculo/certificado_samsung_ocean.jpg',
           alt: 'Samsung Ocean Introduction to Optimization and Evolutionary Computing certificate',
+        },
+        {
+          src: 'assets/curriculo/certificado_palestrante_devfest.jpg',
+          alt: 'DevFest 2026 Speaker certificate from GDG Brasília',
         },
       ],
       recommendations: [

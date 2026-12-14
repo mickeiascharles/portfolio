@@ -12,6 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { LanguageService, RunnerObstacleId } from '../../../services/language';
+import { RunnerAudio } from './runner-audio';
 
 type GameState = 'ready' | 'running' | 'gameover';
 type ObstacleKind = 'ground' | 'flying';
@@ -70,6 +71,7 @@ const FLYING_OBSTACLES: RunnerObstacleId[] = ['email', 'meeting'];
 export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   @ViewChild('gameCanvas') private canvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('gameWindow') private gameWindow?: ElementRef<HTMLElement>;
+  @ViewChild('stage') private stage?: ElementRef<HTMLElement>;
 
   readonly closed = output<void>();
   readonly language = inject(LanguageService);
@@ -80,10 +82,15 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   readonly best = signal(this.readBest());
   readonly obstacleHit = signal<RunnerObstacleId>('college');
   readonly isNewRecord = signal(false);
+  readonly isMuted = signal(false);
   readonly liveMessage = signal('');
   readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   private frame = 0;
+  private logicalHeight = HEIGHT;
+  private worldOffsetY = 0;
+  private resizeObserver?: ResizeObserver;
+  private readonly audio = new RunnerAudio();
   private lastTimestamp = 0;
   private elapsed = 0;
   private runPhase = 0;
@@ -112,8 +119,14 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private readonly onKeyDown = (event: KeyboardEvent) => this.handleKey(event);
   private readonly onKeyUp = (event: KeyboardEvent) => this.handleKeyUp(event);
   private readonly onWindowBlur = () => this.resetTouchAndDuck();
+  private readonly onResize = () => this.syncCanvasSize();
+  private readonly onVisibilityChange = () => {
+    if (document.hidden) this.audio.stopMusic();
+    else if (this.gameState() === 'running' && !this.isMuted()) this.audio.startMusic(() => this.speed);
+  };
 
   constructor() {
+    this.isMuted.set(this.audio.isMuted());
     effect(() => {
       this.language.text();
       if (this.gameState() !== 'running') this.draw();
@@ -121,18 +134,17 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit() {
-    const canvas = this.canvas?.nativeElement;
-    const context = canvas?.getContext('2d');
-    if (canvas && context) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = WIDTH * dpr;
-      canvas.height = HEIGHT * dpr;
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.draw();
+    this.syncCanvasSize();
+    if (typeof ResizeObserver !== 'undefined' && this.stage?.nativeElement) {
+      this.resizeObserver = new ResizeObserver(() => this.syncCanvasSize());
+      this.resizeObserver.observe(this.stage.nativeElement);
     }
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.focusFrame = requestAnimationFrame(() => {
       this.focusFrame = 0;
       this.gameWindow?.nativeElement.focus();
@@ -154,7 +166,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.startGame();
       return;
     }
-    if (this.gameState() === 'running' && this.playerY === 0) this.velocityY = -390;
+    if (this.gameState() === 'running' && this.playerY === 0) {
+      this.velocityY = -390;
+      this.audio.playJump();
+    }
     if (this.gameState() === 'gameover') this.restart();
   }
 
@@ -213,8 +228,22 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   startDuck() {
     if (this.gameState() !== 'running') return;
+    const wasDucking = this.isDucking();
     this.isDucking.set(true);
+    if (!wasDucking) this.audio.playDuck();
     if (this.playerY < 0) this.velocityY = Math.max(this.velocityY, 340);
+  }
+
+  toggleMute() {
+    const muted = !this.isMuted();
+    this.isMuted.set(muted);
+    this.audio.setMuted(muted);
+    if (muted) this.audio.stopMusic();
+    else {
+      this.audio.unlock();
+      if (this.gameState() === 'running' && !document.hidden) this.audio.startMusic(() => this.speed);
+    }
+    this.gameWindow?.nativeElement.focus();
   }
 
   stopDuck() {
@@ -248,16 +277,42 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.startDuck();
       return;
     }
-    const closeButtonFocused =
+    const headerButtonFocused =
       document.activeElement instanceof HTMLElement &&
-      document.activeElement.classList.contains('runner-close');
-    if (key === 'Enter' && this.gameState() === 'gameover' && !closeButtonFocused) {
+      Boolean(document.activeElement.closest('.header-btn'));
+    if (key === 'Enter' && this.gameState() === 'gameover' && !headerButtonFocused) {
       this.restart();
     }
   }
 
   private handleKeyUp(event: KeyboardEvent) {
     if (event.code === 'ArrowDown' || event.code === 'KeyS') this.stopDuck();
+  }
+
+  private syncCanvasSize() {
+    const canvas = this.canvas?.nativeElement;
+    const stage = this.stage?.nativeElement;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !stage || !context) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (window.innerWidth > 540) {
+      this.logicalHeight = HEIGHT;
+      this.worldOffsetY = 0;
+      canvas.width = Math.round(WIDTH * dpr);
+      canvas.height = Math.round(HEIGHT * dpr);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } else {
+      const bounds = stage.getBoundingClientRect();
+      const width = bounds.width > 0 ? bounds.width : WIDTH;
+      const height = bounds.height > 0 ? bounds.height : HEIGHT;
+      this.logicalHeight = Math.max(HEIGHT, Math.round((WIDTH * height) / width));
+      this.worldOffsetY = Math.round(Math.max(0, this.logicalHeight - HEIGHT) * 0.82);
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      const scale = canvas.width / WIDTH;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    this.draw();
   }
 
   private resetTouchAndDuck() {
@@ -279,6 +334,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.playerY = 0;
     this.previousPlayerY = 0;
     this.velocityY = -390;
+    this.audio.playJump();
     this.obstacles = [];
     this.lastObstacle = undefined;
     this.spawnCount = 0;
@@ -289,6 +345,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.callout = undefined;
     this.resetTouchAndDuck();
     this.liveMessage.set(this.copy().liveStarted);
+    if (!this.isMuted() && !document.hidden) this.audio.startMusic(() => this.speed);
     this.lastTimestamp = 0;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame((time) => this.tick(time));
@@ -304,8 +361,9 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const previousScore = this.score();
     if (points !== previousScore) {
       this.score.set(points);
-      if (!this.reducedMotion && Math.floor(points / 100) > Math.floor(previousScore / 100)) {
-        this.callout = { value: Math.floor(points / 100) * 100, life: 0.65 };
+      if (Math.floor(points / 100) > Math.floor(previousScore / 100)) {
+        if (!this.reducedMotion) this.callout = { value: Math.floor(points / 100) * 100, life: 0.65 };
+        this.audio.playMilestone();
       }
     }
     this.distance += this.speed * dt;
@@ -442,7 +500,11 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         localStorage.setItem(STORAGE_KEY, String(this.score()));
       } catch {}
       if (!this.reducedMotion) this.startCelebration();
+      this.audio.playNewRecord();
+    } else {
+      this.audio.playGameOver();
     }
+    this.audio.stopMusic();
     const copy = this.copy();
     const announcement = `${copy.liveGameOverPrefix} ${this.score()}. ${copy.liveBestPrefix} ${this.best()}.`;
     this.liveMessage.set(
@@ -468,6 +530,12 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = undefined;
+    this.audio.dispose();
   }
 
   private draw() {
@@ -475,10 +543,14 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const ctx = canvas?.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    const groundY = this.worldOffsetY + GROUND;
+    ctx.clearRect(0, 0, WIDTH, this.logicalHeight);
     ctx.fillStyle = '#f6f6f6';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    this.drawGrid(ctx);
+    ctx.fillRect(0, 0, WIDTH, this.logicalHeight);
+    this.drawGrid(ctx, groundY);
+    if (this.worldOffsetY >= 120) this.drawPortraitSky(ctx);
+    ctx.save();
+    ctx.translate(0, this.worldOffsetY);
     this.drawCloudLayer(
       ctx,
       0.14,
@@ -514,23 +586,65 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.drawDust(ctx);
     this.drawPlayer(ctx);
     this.drawCallout(ctx);
+    ctx.restore();
+    this.drawSubsoil(ctx);
     this.drawCelebration(ctx);
   }
 
-  private drawGrid(ctx: CanvasRenderingContext2D) {
+  private drawGrid(ctx: CanvasRenderingContext2D, groundY: number) {
     const shift = this.reducedMotion ? 0 : (this.distance * 0.12) % 24;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.038)';
     ctx.lineWidth = 1;
     for (let x = -shift; x < WIDTH; x += 24) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x, GROUND);
+      ctx.lineTo(x, groundY);
       ctx.stroke();
     }
-    for (let y = 0; y <= GROUND; y += 24) {
+    for (let y = groundY % 24; y <= groundY; y += 24) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(WIDTH, y);
+      ctx.stroke();
+    }
+  }
+
+  private drawPortraitSky(ctx: CanvasRenderingContext2D) {
+    this.drawCloudLayer(ctx, 0.06, 700, [110, 390], [this.worldOffsetY * 0.24, this.worldOffsetY * 0.34], 50, 14, 6, 9, 'rgba(0, 0, 0, 0.09)', 1, false);
+    this.drawCloudLayer(ctx, 0.1, 740, [240, 560], [this.worldOffsetY * 0.56, this.worldOffsetY * 0.68], 56, 16, 7.5, 11.5, 'rgba(0, 0, 0, 0.12)', 1, false);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
+    ctx.lineWidth = 1;
+    for (let y = 72; y < this.worldOffsetY; y += 144) {
+      for (const x of [36, 180, 324, 468]) {
+        ctx.beginPath();
+        ctx.moveTo(x - 2, y);
+        ctx.lineTo(x + 2, y);
+        ctx.moveTo(x, y - 2);
+        ctx.lineTo(x, y + 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  private drawSubsoil(ctx: CanvasRenderingContext2D) {
+    const subY = this.worldOffsetY + 240;
+    if (this.logicalHeight <= this.worldOffsetY + 246) return;
+    ctx.fillStyle = '#f1f1f1';
+    ctx.fillRect(0, subY, WIDTH, this.logicalHeight - subY);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, subY);
+    ctx.lineTo(WIDTH, subY);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
+    const shift = this.reducedMotion ? 0 : (this.distance * 0.5) % 48;
+    for (let x = -48 - shift; x < WIDTH; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, subY + 28);
+      ctx.lineTo(x + 10, subY + 18);
+      ctx.moveTo(x + 20, subY + 54);
+      ctx.lineTo(x + 30, subY + 44);
       ctx.stroke();
     }
   }
@@ -749,14 +863,14 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       let vy: number;
       if (index < 14) {
         x = 96 + Math.random() * 40;
-        y = 176 + Math.random() * 14;
+        y = this.worldOffsetY + GROUND - 16 + Math.random() * 14;
         vx = -65 + Math.random() * 175;
-        vy = -340 + Math.random() * 130;
+        vy = this.worldOffsetY ? -420 + Math.random() * 160 : -340 + Math.random() * 130;
       } else if (index < 28) {
         x = 464 + Math.random() * 40;
-        y = 176 + Math.random() * 14;
+        y = this.worldOffsetY + GROUND - 16 + Math.random() * 14;
         vx = -110 + Math.random() * 175;
-        vy = -340 + Math.random() * 130;
+        vy = this.worldOffsetY ? -420 + Math.random() * 160 : -340 + Math.random() * 130;
       } else {
         x = 180 + Math.random() * 240;
         y = 12 + Math.random() * 18;
@@ -838,6 +952,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private drawCelebration(ctx: CanvasRenderingContext2D) {
     if (this.gameState() !== 'gameover' || !this.isNewRecord()) return;
     if (this.reducedMotion) {
+      const cy = Math.round(this.logicalHeight * 0.45);
       const accents: Array<{
         x: number;
         y: number;
@@ -846,14 +961,14 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         rot: number;
         size: number;
       }> = [
-        { x: 88, y: 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
-        { x: 124, y: 88, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
-        { x: 66, y: 126, shape: 'square', fill: '#000', rot: 0.35, size: 5.5 },
-        { x: 142, y: 38, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
-        { x: 512, y: 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
-        { x: 476, y: 88, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
-        { x: 534, y: 126, shape: 'square', fill: '#000', rot: -0.35, size: 5.5 },
-        { x: 458, y: 38, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
+        { x: 88, y: cy - 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
+        { x: 124, y: cy - 16, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
+        { x: 66, y: cy + 22, shape: 'square', fill: '#000', rot: 0.35, size: 5.5 },
+        { x: 142, y: cy - 66, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
+        { x: 512, y: cy - 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
+        { x: 476, y: cy - 16, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
+        { x: 534, y: cy + 22, shape: 'square', fill: '#000', rot: -0.35, size: 5.5 },
+        { x: 458, y: cy - 66, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
       ];
       accents.forEach((accent) =>
         this.drawCelebrationShape(

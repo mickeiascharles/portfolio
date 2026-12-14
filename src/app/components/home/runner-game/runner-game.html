@@ -14,14 +14,26 @@
         <i class="bi bi-controller" aria-hidden="true"></i>
         <span>{{ copy().windowTitle }}</span>
       </h2>
-      <button
-        type="button"
-        class="runner-close"
-        [attr.aria-label]="copy().closeLabel"
-        (click)="close()"
-      >
-        <i class="bi bi-x-lg" aria-hidden="true"></i>
-      </button>
+      <div class="runner-actions">
+        <button
+          type="button"
+          class="header-btn runner-mute"
+          [class.is-muted]="isMuted()"
+          [attr.aria-label]="isMuted() ? copy().unmuteLabel : copy().muteLabel"
+          [attr.aria-pressed]="isMuted()"
+          (click)="toggleMute()"
+        >
+          <i class="bi" [class.bi-volume-up-fill]="!isMuted()" [class.bi-volume-mute-fill]="isMuted()" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
+          class="header-btn runner-close"
+          [attr.aria-label]="copy().closeLabel"
+          (click)="close()"
+        >
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </div>
     </header>
     <div class="runner-body">
       <div class="runner-hud">
@@ -35,7 +47,7 @@
           {{ score().toString().padStart(5, '0') }}
         </span>
       </div>
-      <div class="runner-stage">
+      <div class="runner-stage" #stage>
         <canvas
           #gameCanvas
           class="runner-canvas"
