@@ -33,6 +33,7 @@ type DustParticle = {
   size: number;
   life: number;
   maxLife: number;
+  variant?: 'run' | 'dark' | 'light';
 };
 type MilestoneCallout = {
   value: number;
@@ -568,6 +569,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.fillRect(0, 0, WIDTH, this.logicalHeight);
     this.drawGrid(ctx, groundY);
     if (this.worldOffsetY >= 120) this.drawPortraitSky(ctx);
+    this.drawEditorialSun(ctx);
+    this.drawAmbientBirds(ctx);
     ctx.save();
     ctx.translate(0, this.worldOffsetY);
     this.drawCloudLayer(
@@ -657,6 +660,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.moveTo(0, subY);
     ctx.lineTo(WIDTH, subY);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 10]);
+    ctx.beginPath();
+    ctx.moveTo(0, subY + 14);
+    ctx.lineTo(WIDTH, subY + 14);
+    ctx.moveTo(0, subY + 42);
+    ctx.lineTo(WIDTH, subY + 42);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
     const shift = this.reducedMotion ? 0 : (this.distance * 0.5) % 48;
     for (let x = -48 - shift; x < WIDTH; x += 48) {
@@ -667,6 +680,55 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.lineTo(x + 30, subY + 44);
       ctx.stroke();
     }
+  }
+
+  private drawEditorialSun(ctx: CanvasRenderingContext2D) {
+    const cx = this.worldOffsetY >= 120 ? WIDTH - 78 : WIDTH - 74;
+    const cy = this.worldOffsetY >= 120 ? Math.max(38, this.worldOffsetY * 0.28) : 34;
+    const angle = !this.reducedMotion && this.gameState() === 'running' ? this.elapsed * 0.08 : 0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.11)';
+    ctx.lineWidth = 1;
+    for (let ray = 0; ray < 8; ray++) {
+      const rayAngle = angle + (ray * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(rayAngle) * 15, Math.sin(rayAngle) * 15);
+      ctx.lineTo(Math.cos(rayAngle) * 19, Math.sin(rayAngle) * 19);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawAmbientBirds(ctx: CanvasRenderingContext2D) {
+    const shift = this.reducedMotion ? 0 : (this.distance * 0.18) % 760;
+    const baseX = [180, 490];
+    const heights =
+      this.worldOffsetY >= 120
+        ? [this.worldOffsetY * 0.4, this.worldOffsetY * 0.46]
+        : [42, 60];
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.17)';
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = 'round';
+    baseX.forEach((origin, index) => {
+      const x = ((origin - shift + 760) % 760) - 20;
+      const y = heights[index];
+      const flap = this.reducedMotion ? 0 : Math.sin(this.elapsed * 4.5 + index * 2) * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x - 3.5, y + flap);
+      ctx.quadraticCurveTo(x - 1.75, y - 2.2, x, y);
+      ctx.quadraticCurveTo(x + 1.75, y - 2.2, x + 3.5, y + flap);
+      ctx.stroke();
+    });
+    ctx.restore();
   }
 
   private drawCloudLayer(
@@ -778,6 +840,29 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         ctx.lineTo(ox + 548, wy);
       }
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.11)';
+      ctx.lineWidth = 1;
+      [104, 190, 286, 492].forEach((tx, index) => {
+        const trunk = index % 2 === 0 ? 10 : 8;
+        const radius = index % 2 === 0 ? 5.5 : 4.5;
+        ctx.beginPath();
+        ctx.moveTo(ox + tx, GROUND);
+        ctx.lineTo(ox + tx, GROUND - trunk);
+        ctx.stroke();
+        ctx.fillStyle = '#f6f6f6';
+        ctx.beginPath();
+        ctx.arc(ox + tx, GROUND - trunk - radius + 1.5, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
+      for (const lx of [178, 394]) {
+        ctx.beginPath();
+        ctx.moveTo(ox + lx, GROUND);
+        ctx.lineTo(ox + lx, GROUND - 14);
+        ctx.quadraticCurveTo(ox + lx, GROUND - 16.5, ox + lx + 3, GROUND - 16.5);
+        ctx.stroke();
+      }
     });
   }
 
@@ -836,6 +921,19 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
           ctx.stroke();
         }
       }
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      for (const gx of [40, 190, 340, 490]) {
+        const x = tileX + gx;
+        ctx.beginPath();
+        ctx.moveTo(x - 2, GROUND);
+        ctx.lineTo(x - 3.5, GROUND - 2.6);
+        ctx.moveTo(x, GROUND);
+        ctx.lineTo(x, GROUND - 3.5);
+        ctx.moveTo(x + 2, GROUND);
+        ctx.lineTo(x + 3.5, GROUND - 2.6);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
       ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     }
   }
@@ -865,10 +963,18 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private emitDust(x: number, y: number, vx: number, vy: number, size: number, maxLife: number) {
+  private emitDust(
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    size: number,
+    maxLife: number,
+    variant: 'run' | 'dark' | 'light' = 'run',
+  ) {
     if (this.reducedMotion) return;
     if (this.dust.length >= 12) this.dust.shift();
-    this.dust.push({ x, y, vx, vy, size, life: maxLife, maxLife });
+    this.dust.push({ x, y, vx, vy, size, life: maxLife, maxLife, variant });
   }
 
   private emitLandingDust() {
@@ -880,6 +986,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         -22 - (index % 3) * 9,
         2.5 + (index % 2),
         0.32,
+        index % 2 === 0 ? 'dark' : 'light',
       );
     }
   }
@@ -903,9 +1010,23 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private drawDust(ctx: CanvasRenderingContext2D) {
     if (this.reducedMotion) return;
     this.dust.forEach((particle) => {
-      const alpha = 0.28 * (particle.life / particle.maxLife);
-      ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
-      ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+      const ratio = particle.life / particle.maxLife;
+      if (particle.variant === 'light') {
+        ctx.save();
+        ctx.globalAlpha = 0.72 * ratio;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(particle.x, particle.y, particle.size, particle.size);
+        ctx.restore();
+      } else if (particle.variant === 'dark') {
+        ctx.fillStyle = `rgba(58, 58, 58, ${0.48 * ratio})`;
+        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+      } else {
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.28 * ratio})`;
+        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+      }
     });
   }
 
@@ -1279,6 +1400,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.beginPath();
     ctx.moveTo(-1.2, -1);
     ctx.lineTo(0.8, -2.5);
+    ctx.moveTo(0.6, -3.5);
+    ctx.lineTo(1.8, -3.3);
+    ctx.moveTo(1.9, -2.6);
+    ctx.lineTo(3.1, -2.4);
     ctx.stroke();
     ctx.fillStyle = '#000';
     ctx.fillRect(-4.5, 0, 9.3, 1.6);
@@ -1376,6 +1501,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     } else {
       ctx.beginPath();
       ctx.arc(centerX + 7, headY + 8, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(centerX + 7.5, headY + 7.4, 0.55, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#3a3a3a';
       ctx.lineWidth = 0.8;
@@ -1508,6 +1637,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.quadraticCurveTo(x + 28, y + 10, x + 25, y + 14);
       ctx.quadraticCurveTo(x + 23, y + 16, x + 22, y + 14);
       ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(x + 31, y + 24, 2, 5);
     } else if (id === 'bills') {
       ctx.fillStyle = '#000';
       ctx.fillRect(x + 5, y + 3, 24, height - 2);
@@ -1528,6 +1659,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.font = 'bold 22px monospace';
       ctx.textAlign = 'center';
       ctx.fillText('$', x + 15, y + 25);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.fillRect(x + 8, y + 28, 14, 1);
+      ctx.fillRect(x + 8, y + 30.5, 11, 1);
+      ctx.fillStyle = '#000';
       [7, 11, 15, 19, 23].forEach((bar, index) => ctx.fillRect(x + bar, y + 33, index % 2 ? 1 : 1.5, 7));
     } else if (id === 'deadlines') {
       ctx.fillStyle = '#000';
@@ -1553,6 +1688,14 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.fill();
       ctx.fillRect(x + 14, y + 21, 2, 6);
       ctx.fillRect(x + 5, y + 29, 20, 13);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + 31);
+      ctx.lineTo(x + 8, y + 40);
+      ctx.stroke();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(x + 5, y + 29);
       ctx.lineTo(x + 25, y + 29);
@@ -1564,6 +1707,11 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.fill();
       ctx.beginPath();
       ctx.ellipse(x + 10, y + 15, 7, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x + 7, y + 13, 0.75, 0, Math.PI * 2);
+      ctx.arc(x + 7, y + 16.5, 0.75, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 1.5;
@@ -1605,6 +1753,9 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.lineTo(x + 22, y + 20);
       ctx.lineTo(x + 17, y + 28);
       ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(x + 16, y + 3, 1.5, 1.5);
+      ctx.fillRect(x + 21, y + 4, 1.5, 1.5);
     }
     ctx.restore();
   }

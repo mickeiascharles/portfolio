@@ -21,7 +21,6 @@ type RunnerGameCopy = {
   scoreLabel: string;
   readyTitle: string;
   readyHint: string;
-  controlsHint: string;
   duckButton: string;
   jumpButton: string;
   gameOverTitle: string;
@@ -212,7 +211,6 @@ const translations: Record<LanguageCode, SiteCopy> = {
         scoreLabel: 'PONTOS',
         readyTitle: 'PRONTO PARA CORRER',
         readyHint: '↑ / ESPAÇO: PULAR · ↓ / S: ABAIXAR · TOQUE OU DESLIZE',
-        controlsHint: 'ESPAÇO / ↑ / W: PULAR · ↓ / S: ABAIXAR · ESC: FECHAR',
         duckButton: 'ABAIXAR',
         jumpButton: 'PULAR',
         gameOverTitle: 'FIM DE JOGO',
@@ -811,7 +809,6 @@ int main(void) {
         scoreLabel: 'SCORE',
         readyTitle: 'READY TO RUN',
         readyHint: '↑ / SPACE: JUMP · ↓ / S: DUCK · TAP OR SWIPE',
-        controlsHint: 'SPACE / ↑ / W: JUMP · ↓ / S: DUCK · ESC: CLOSE',
         duckButton: 'DUCK',
         jumpButton: 'JUMP',
         gameOverTitle: 'GAME OVER',

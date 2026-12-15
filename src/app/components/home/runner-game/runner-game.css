@@ -2,18 +2,35 @@
 .header-btn,
 .runner-ready,
 .touch-btn,
-.runner-gameover {
+.runner-gameover,
+.restart-btn {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.runner-title,
+.runner-luzes,
+.runner-actions,
+.record-badge {
+  display: flex;
+  align-items: center;
+}
+
 .runner-window,
 .runner-body,
+.runner-stage,
 .runner-ready,
 .gameover-card {
   display: flex;
   flex-direction: column;
+}
+
+.runner-body,
+.runner-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .runner-overlay {
@@ -26,22 +43,24 @@
 }
 
 .runner-window {
-  width: min(94vw, 1080px, calc((100dvh - 180px) * 2.5));
+  width: min(94vw, 1080px, calc((100dvh - 148px) * 2.5));
   max-height: calc(100dvh - 48px);
-  background: var(--cor-papel);
+  background: #f6f6f6;
   border: 2px solid #000;
-  box-shadow: var(--sombra-dura);
+  box-shadow: 4px 4px 0 #000;
   overflow: hidden;
   outline: 0;
+  text-align: center;
+  user-select: none;
   font-family: 'Courier New', monospace;
 }
 
 .runner-header,
 .runner-hud {
-  border-bottom: 2px solid #000;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid #000;
 }
 
 .runner-header {
@@ -53,8 +72,6 @@
 .runner-title {
   min-width: 0;
   margin: 0;
-  display: flex;
-  align-items: center;
   gap: 8px;
   font-size: 1rem;
   font-weight: 700;
@@ -65,8 +82,6 @@
 
 .runner-luzes,
 .runner-actions {
-  display: flex;
-  align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
@@ -78,8 +93,8 @@
 }
 
 .header-btn {
-  min-width: 36px;
-  min-height: 36px;
+  width: 36px;
+  height: 36px;
   border: 2px solid #000;
   border-radius: 0;
   background: #f6f6f6;
@@ -91,6 +106,8 @@
 .header-btn:hover,
 .runner-mute.is-muted,
 .runner-luzes i:first-child,
+.current-score,
+.record-badge,
 .touch-btn:active,
 .touch-btn.is-active,
 .restart-btn:hover {
@@ -98,41 +115,33 @@
   color: #fff;
 }
 
-.runner-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
+.runner-hud,
+.score-grid span {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .runner-hud {
   padding: 10px 16px;
   font-size: 0.9rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .best-score,
-.obstacle-hit,
-.runner-hint {
+.obstacle-hit {
   color: #3a3a3a;
+}
+
+.current-score {
+  padding: 2px 8px;
+  letter-spacing: 1.5px;
 }
 
 .milestone {
   animation: flash 0.18s 2;
 }
 
-.runner-stage {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  user-select: none;
-}
-
 .runner-canvas {
-  display: block;
   width: 100%;
-  height: auto;
   aspect-ratio: 600 / 240;
   touch-action: none;
 }
@@ -142,15 +151,15 @@
   inset: 0;
   pointer-events: none;
   gap: 6px;
-  text-align: center;
 }
 
 .runner-ready strong {
   background: #fff;
   border: 2px solid #000;
-  box-shadow: var(--sombra-dura-pequena);
+  box-shadow: 2px 2px 0 #000;
   padding: 5px 10px;
   font-size: 0.9rem;
+  letter-spacing: 1px;
 }
 
 .runner-ready span {
@@ -162,19 +171,15 @@
 }
 
 .runner-footer {
+  display: none;
   border-top: 2px solid #000;
   padding: 8px 16px;
-  text-align: center;
 }
 
 .touch-controls {
-  display: none;
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.runner-hint {
-  font-size: 0.78rem;
 }
 
 .touch-btn,
@@ -182,20 +187,23 @@
   border: 2px solid #000;
   color: #000;
   font: inherit;
+  cursor: pointer;
+}
+
+.touch-btn,
+.restart-btn,
+.record-badge {
   font-weight: 700;
   letter-spacing: 1px;
   text-transform: uppercase;
-  cursor: pointer;
 }
 
 .touch-btn {
   gap: 6px;
   min-height: 52px;
   background: #fff;
-  box-shadow: var(--sombra-dura-pequena);
-  font-size: 1rem;
+  box-shadow: 2px 2px 0 #000;
   touch-action: manipulation;
-  user-select: none;
 }
 
 .touch-btn:active,
@@ -221,10 +229,9 @@
   padding: 14px 18px;
   background: #fff;
   border: 2px solid #000;
-  box-shadow: var(--sombra-dura);
+  box-shadow: 4px 4px 0 #000;
   align-items: center;
   gap: 10px;
-  text-align: center;
 }
 
 .gameover-card.is-record {
@@ -235,6 +242,8 @@
 
 .gameover-title {
   font-size: 1.1rem;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
 }
 
 .obstacle-hit {
@@ -242,13 +251,9 @@
 }
 
 .record-badge {
-  background: #000;
-  color: #fff;
+  gap: 5px;
   padding: 3px 10px;
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
   animation: pop 0.28s ease-out both;
 }
 
@@ -256,17 +261,28 @@
   width: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 2px 0;
+  background: #f6f6f6;
   border: 2px solid #000;
-  padding: 8px;
+  padding: 8px 4px;
   font-size: 0.8rem;
 }
 
+.score-grid > :nth-child(odd) {
+  border-right: 1px solid #000;
+}
+
+.score-grid span {
+  font-size: 1.1rem;
+}
+
 .restart-btn {
+  gap: 8px;
   width: 100%;
   min-height: 44px;
   padding: 10px 16px;
   background: #f6f6f6;
-  box-shadow: var(--sombra-dura);
+  box-shadow: 4px 4px 0 #000;
 }
 
 .restart-btn:active {
@@ -298,18 +314,14 @@
   .runner-ready strong { font-size: 1.08rem; padding: 7px 14px; }
   .runner-ready span { font-size: 0.84rem; padding: 6px 12px; }
   .gameover-card { width: min(100%, 380px); padding: 18px 24px; gap: 12px; }
-  .runner-hint { font-size: 0.84rem; }
 }
 
 @media (max-width: 768px) {
   .runner-overlay { padding: 16px; }
   .runner-window { width: 100%; max-height: calc(100dvh - 20px); }
   .runner-title { font-size: 0.85rem; }
-  .header-btn { min-width: 44px; min-height: 44px; }
+  .header-btn { width: 44px; height: 44px; }
   .runner-hud { padding: 8px 12px; }
-}
-
-@media (min-width: 541px) and (max-width: 768px) {
   .touch-btn { min-height: 48px; }
 }
 
@@ -320,11 +332,11 @@
   .runner-canvas { height: 100%; aspect-ratio: auto; }
   .runner-ready { padding: 16px 16px 26vh; }
   .runner-footer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .touch-btn { min-height: 52px; }
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .runner-hint { display: none; }
-  .touch-controls { display: grid; }
+  .runner-footer { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -720,4 +720,25 @@ describe('RunnerGameComponent', () => {
       if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
     }
   });
+
+  it('omits runner-hint and controlsHint while preserving touch controls and close actions', () => {
+    expect(fixture.nativeElement.querySelector('.runner-hint')).toBeNull();
+    expect('controlsHint' in component.copy()).toBeFalse();
+    language.setLanguage('en');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.runner-hint')).toBeNull();
+    expect('controlsHint' in component.copy()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.runner-footer > .touch-controls > .duck-btn')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.runner-footer > .touch-controls > .jump-btn')).toBeTruthy();
+
+    const closed = jasmine.createSpy('closed');
+    component.closed.subscribe(closed);
+    const closeBtn = fixture.nativeElement.querySelector('.runner-close') as HTMLButtonElement;
+    closeBtn.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+
+    const overlay = fixture.nativeElement.querySelector('.runner-overlay') as HTMLElement;
+    overlay.click();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
 });
