@@ -156,6 +156,7 @@ describe('RunnerGameComponent', () => {
       expect(stopMusic).toHaveBeenCalled();
     } finally {
       if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden);
+      else delete (document as { hidden?: boolean }).hidden;
     }
   });
 
@@ -458,5 +459,265 @@ describe('RunnerGameComponent', () => {
     fixture.destroy();
     expect(observer.disconnect).toHaveBeenCalled();
     expect(dispose).toHaveBeenCalled();
+  });
+
+  it('registers and removes multi-event audio unlock listeners in cleanup', () => {
+    const audio = (component as any).audio;
+    const unlock = spyOn(audio, 'unlock');
+    const removeWindowListener = spyOn(window, 'removeEventListener').and.callThrough();
+    window.dispatchEvent(new Event('click'));
+    window.dispatchEvent(new Event('touchstart'));
+    window.dispatchEvent(new Event('touchend'));
+    expect(unlock).toHaveBeenCalledTimes(3);
+    component.close();
+    expect(removeWindowListener).toHaveBeenCalledWith('click', (component as any).onAudioUnlock);
+    expect(removeWindowListener).toHaveBeenCalledWith('touchstart', (component as any).onAudioUnlock);
+    expect(removeWindowListener).toHaveBeenCalledWith('touchend', (component as any).onAudioUnlock);
+  });
+
+  it('sizes desktop canvas buffer from real stage width and dpr without upscaling from 600px', () => {
+    const originalWidth = window.innerWidth;
+    const originalDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    (component as any).stage = {
+      nativeElement: { getBoundingClientRect: () => ({ width: 1076, height: 430 }) },
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    try {
+      (component as any).syncCanvasSize();
+      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+      const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
+      expect(canvas.width).toBe(2152);
+      expect(canvas.height).toBe(860);
+      expect((component as any).logicalHeight).toBe(240);
+      expect((component as any).worldOffsetY).toBe(0);
+      expect(transform.a).toBeCloseTo(2152 / 600, 4);
+      expect(transform.d).toBeCloseTo(2152 / 600, 4);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      if (originalDpr) Object.defineProperty(window, 'devicePixelRatio', originalDpr);
+    }
+  });
+
+  it('waits for suspended AudioContext resume before scheduling and aborts on mute or dispose', async () => {
+    const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    const createdOscillators: Array<{ start: jasmine.Spy; stop: jasmine.Spy }> = [];
+    let resolveResume!: () => void;
+    let mockContext!: {
+      state: string;
+      currentTime: number;
+      destination: object;
+      resume: jasmine.Spy;
+      close: jasmine.Spy;
+      createGain: jasmine.Spy;
+      createOscillator: jasmine.Spy;
+      createDynamicsCompressor: jasmine.Spy;
+    };
+
+    const installMockContext = () => {
+      createdOscillators.length = 0;
+      const masterGain = { gain: { value: 0 }, connect: jasmine.createSpy('connect'), disconnect: jasmine.createSpy('disconnect') };
+      const compressor = {
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect: jasmine.createSpy('connect'),
+        disconnect: jasmine.createSpy('disconnect'),
+      };
+      mockContext = {
+        state: 'suspended',
+        currentTime: 1,
+        destination: {},
+        resume: jasmine.createSpy('resume').and.callFake(
+          () =>
+            new Promise<void>((resolve) => {
+              resolveResume = () => {
+                mockContext.state = 'running';
+                resolve();
+              };
+            }),
+        ),
+        close: jasmine.createSpy('close').and.returnValue(Promise.resolve()),
+        createGain: jasmine.createSpy('createGain').and.callFake(() => {
+          if (mockContext.createGain.calls.count() === 1) return masterGain;
+          return {
+            gain: {
+              value: 0,
+              setValueAtTime: jasmine.createSpy('setValueAtTime'),
+              linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+              exponentialRampToValueAtTime: jasmine.createSpy('exponentialRampToValueAtTime'),
+            },
+            connect: jasmine.createSpy('connect'),
+            disconnect: jasmine.createSpy('disconnect'),
+          };
+        }),
+        createOscillator: jasmine.createSpy('createOscillator').and.callFake(() => {
+          const osc = {
+            type: 'sine',
+            frequency: {
+              setValueAtTime: jasmine.createSpy('setValueAtTime'),
+              linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+            },
+            connect: jasmine.createSpy('connect'),
+            disconnect: jasmine.createSpy('disconnect'),
+            start: jasmine.createSpy('start'),
+            stop: jasmine.createSpy('stop'),
+            onended: null as (() => void) | null,
+          };
+          createdOscillators.push(osc);
+          return osc;
+        }),
+        createDynamicsCompressor: jasmine.createSpy('createDynamicsCompressor').and.returnValue(compressor),
+      };
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () {
+          return mockContext;
+        },
+      });
+    };
+
+    try {
+      installMockContext();
+      const runnerAudio = new RunnerAudio();
+      runnerAudio.playJump();
+      expect(mockContext.resume).toHaveBeenCalledTimes(1);
+      expect(createdOscillators.length).toBe(0);
+      resolveResume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(createdOscillators.length).toBe(1);
+      expect(createdOscillators[0].start).toHaveBeenCalled();
+      runnerAudio.dispose();
+
+      installMockContext();
+      const mutedAudio = new RunnerAudio();
+      mutedAudio.startMusic(() => 265);
+      expect(createdOscillators.length).toBe(0);
+      mutedAudio.setMuted(true);
+      resolveResume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(createdOscillators.length).toBe(0);
+      mutedAudio.dispose();
+
+      installMockContext();
+      const disposedAudio = new RunnerAudio();
+      disposedAudio.startMusic(() => 265);
+      disposedAudio.dispose();
+      resolveResume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(createdOscillators.length).toBe(0);
+    } finally {
+      if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
+    }
+  });
+
+  it('calibrates master gain, compressor fallback, sustain envelope, all 5 SFX, and BGM loop', () => {
+    const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    const createdGains: Array<{
+      gain: {
+        value: number;
+        setValueAtTime: jasmine.Spy;
+        linearRampToValueAtTime: jasmine.Spy;
+        exponentialRampToValueAtTime: jasmine.Spy;
+      };
+      connect: jasmine.Spy;
+      disconnect: jasmine.Spy;
+    }> = [];
+    const createdOscillators: Array<{ type: string; start: jasmine.Spy; stop: jasmine.Spy }> = [];
+
+    const installRunningContext = (withCompressor: boolean) => {
+      createdGains.length = 0;
+      createdOscillators.length = 0;
+      const destination = { id: 'dest' };
+      const compressor = {
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect: jasmine.createSpy('compressorConnect'),
+        disconnect: jasmine.createSpy('compressorDisconnect'),
+      };
+      const ctx: Record<string, unknown> = {
+        state: 'running',
+        currentTime: 2,
+        destination,
+        resume: jasmine.createSpy('resume').and.returnValue(Promise.resolve()),
+        close: jasmine.createSpy('close').and.returnValue(Promise.resolve()),
+        createGain: jasmine.createSpy('createGain').and.callFake(() => {
+          const node = {
+            gain: {
+              value: 0,
+              setValueAtTime: jasmine.createSpy('setValueAtTime'),
+              linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+              exponentialRampToValueAtTime: jasmine.createSpy('exponentialRampToValueAtTime'),
+            },
+            connect: jasmine.createSpy('gainConnect'),
+            disconnect: jasmine.createSpy('gainDisconnect'),
+          };
+          createdGains.push(node);
+          return node;
+        }),
+        createOscillator: jasmine.createSpy('createOscillator').and.callFake(() => {
+          const osc = {
+            type: 'sine',
+            frequency: {
+              setValueAtTime: jasmine.createSpy('setValueAtTime'),
+              linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+            },
+            connect: jasmine.createSpy('oscConnect'),
+            disconnect: jasmine.createSpy('oscDisconnect'),
+            start: jasmine.createSpy('start'),
+            stop: jasmine.createSpy('stop'),
+            onended: null as (() => void) | null,
+          };
+          createdOscillators.push(osc);
+          return osc;
+        }),
+      };
+      if (withCompressor) {
+        ctx['createDynamicsCompressor'] = jasmine.createSpy('createDynamicsCompressor').and.returnValue(compressor);
+      }
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () {
+          return ctx;
+        },
+      });
+      return { destination, compressor };
+    };
+
+    try {
+      const { destination, compressor } = installRunningContext(true);
+      const audio = new RunnerAudio();
+      audio.playJump();
+      expect(createdGains[0].gain.value).toBeGreaterThanOrEqual(0.5);
+      expect(createdGains[0].gain.value).toBeCloseTo(0.62, 2);
+      expect(createdGains[0].connect).toHaveBeenCalledWith(compressor);
+      expect(compressor.connect).toHaveBeenCalledWith(destination);
+      expect(createdGains[1].gain.linearRampToValueAtTime).toHaveBeenCalledTimes(2);
+      expect(createdGains[1].gain.exponentialRampToValueAtTime).toHaveBeenCalledTimes(1);
+
+      audio.playDuck();
+      audio.playMilestone();
+      audio.playGameOver();
+      audio.playNewRecord();
+      audio.startMusic(() => 300);
+      expect(createdOscillators.length).toBe(1 + 1 + 2 + 6 + 8 + 1);
+      audio.dispose();
+
+      const fallback = installRunningContext(false);
+      const fallbackAudio = new RunnerAudio();
+      fallbackAudio.playJump();
+      expect(createdGains[0].connect).toHaveBeenCalledWith(fallback.destination);
+      fallbackAudio.dispose();
+    } finally {
+      if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
+    }
   });
 });
