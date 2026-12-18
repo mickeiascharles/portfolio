@@ -761,31 +761,19 @@ int main(void) {
         },
         {
           src: 'assets/curriculo/Certificado_Big_Data.jpg',
-          alt: 'Certificado Big Data Básico do IFMG, página 1',
-        },
-        {
-          src: 'assets/curriculo/Certificado_Big_Data_page2.jpg',
-          alt: 'Certificado Big Data Básico do IFMG, página 2',
-        },
-        {
-          src: 'assets/curriculo/Certificado_AEB.jpg',
-          alt: 'Certificado Narrativas Visuais com IA da AEB, página 1',
-        },
-        {
-          src: 'assets/curriculo/Certificado_AEB_page2.jpg',
-          alt: 'Certificado Narrativas Visuais com IA da AEB, página 2',
+          alt: 'Certificado Big Data Básico do IFMG',
         },
         {
           src: 'assets/curriculo/certificado_POSCOMP.jpg',
           alt: 'Certificado do POSCOMP 2026 com 63 acertos de 70 questões',
         },
         {
-          src: 'assets/curriculo/certificado_samsung_ocean.jpg',
-          alt: 'Certificado Introdução à Otimização e Computação Evolucionária do Samsung Ocean',
-        },
-        {
           src: 'assets/curriculo/certificado_palestrante_devfest.jpg',
           alt: 'Certificado de Palestrante no DevFest 2026 do GDG Brasília',
+        },
+        {
+          src: 'assets/curriculo/Certificado-Embaixadores-Estudantis.png',
+          alt: 'Certificado do Programa Embaixadores Estudantis do Google 2026',
         },
       ],
       recommendations: [
@@ -1387,31 +1375,19 @@ int main(void) {
         },
         {
           src: 'assets/curriculo/Certificado_Big_Data.jpg',
-          alt: 'IFMG Big Data Basics certificate, page 1',
-        },
-        {
-          src: 'assets/curriculo/Certificado_Big_Data_page2.jpg',
-          alt: 'IFMG Big Data Basics certificate, page 2',
-        },
-        {
-          src: 'assets/curriculo/Certificado_AEB.jpg',
-          alt: 'AEB Visual Storytelling with AI certificate, page 1',
-        },
-        {
-          src: 'assets/curriculo/Certificado_AEB_page2.jpg',
-          alt: 'AEB Visual Storytelling with AI certificate, page 2',
+          alt: 'IFMG Big Data Basics certificate',
         },
         {
           src: 'assets/curriculo/certificado_POSCOMP.jpg',
           alt: 'POSCOMP 2026 certificate with 63 out of 70 correct answers',
         },
         {
-          src: 'assets/curriculo/certificado_samsung_ocean.jpg',
-          alt: 'Samsung Ocean Introduction to Optimization and Evolutionary Computing certificate',
-        },
-        {
           src: 'assets/curriculo/certificado_palestrante_devfest.jpg',
           alt: 'DevFest 2026 Speaker certificate from GDG Brasília',
+        },
+        {
+          src: 'assets/curriculo/Certificado-Embaixadores-Estudantis.png',
+          alt: 'Google Student Ambassadors Program 2026 certificate',
         },
       ],
       recommendations: [

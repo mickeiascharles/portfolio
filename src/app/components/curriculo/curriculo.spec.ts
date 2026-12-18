@@ -27,8 +27,8 @@ describe('CurriculoComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('renders the DevFest certificate last in Portuguese and English', () => {
-    const certificate = 'assets/curriculo/certificado_palestrante_devfest.jpg';
+  it('renders the Google Student Ambassadors certificate last in Portuguese and English', () => {
+    const certificate = 'assets/curriculo/Certificado-Embaixadores-Estudantis.png';
     const lastDocument = () => {
       const images = fixture.nativeElement.querySelectorAll('.document-item img');
       return images[images.length - 1] as HTMLImageElement;
@@ -36,14 +36,14 @@ describe('CurriculoComponent', () => {
 
     expect(lastDocument().getAttribute('src')).toBe(certificate);
     expect(lastDocument().getAttribute('alt')).toBe(
-      'Certificado de Palestrante no DevFest 2026 do GDG Brasília',
+      'Certificado do Programa Embaixadores Estudantis do Google 2026',
     );
 
     language.setLanguage('en');
     fixture.detectChanges();
     expect(lastDocument().getAttribute('src')).toBe(certificate);
     expect(lastDocument().getAttribute('alt')).toBe(
-      'DevFest 2026 Speaker certificate from GDG Brasília',
+      'Google Student Ambassadors Program 2026 certificate',
     );
   });
 });
