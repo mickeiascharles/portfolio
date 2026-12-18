@@ -263,20 +263,24 @@
   .gameover-card { width: min(100%, 380px); padding: 18px 24px; gap: 12px; }
 }
 
-@media (max-width: 768px) {
-  .runner-overlay { padding: 16px; }
-  .runner-window { width: 100%; max-height: calc(100dvh - 20px); }
+@media (max-width: 1024px), (max-height: 500px), (hover: none) and (pointer: coarse) and (max-width: 1366px) {
+  .runner-overlay { padding: 0; }
+  .runner-window { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; box-shadow: none; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .runner-header { padding-top: calc(10px + env(safe-area-inset-top)); }
   .runner-title { font-size: 0.85rem; }
   .header-btn { width: 44px; height: 44px; }
   .runner-hud { padding: 8px 12px; }
-}
-
-@media (max-width: 540px) {
-  .runner-overlay { padding: 0; }
-  .runner-window { height: 100dvh; max-height: 100dvh; border: 0; box-shadow: none; }
-  .runner-header { padding-top: calc(10px + env(safe-area-inset-top)); }
   .runner-canvas { height: 100%; aspect-ratio: auto; }
   .runner-ready { padding: 16px 16px 26vh; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .runner-header { padding-block: max(4px, env(safe-area-inset-top)) 4px; }
+  .runner-hud { padding-block: 4px; font-size: 0.85rem; }
+  .runner-ready { padding-bottom: 34vh; }
+  .gameover-card { width: min(100%, 460px); padding: 10px 14px; gap: 6px; }
+  .score-grid { padding: 4px; }
+  .score-grid span { font-size: 1.05rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

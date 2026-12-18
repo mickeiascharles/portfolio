@@ -140,7 +140,7 @@
   display: block;
 }
 
-@media (min-width: 1201px) and (max-width: 1440px) {
+@media (min-width: 1201px) and (max-width: 1440px) and (min-height: 501px) {
   .projetos-side-image {
     right: clamp(170px, 15vw, 220px);
     width: clamp(340px, 29vw, 420px);
@@ -157,7 +157,7 @@
   }
 }
 
-@media (min-width: 769px) and (max-width: 1200px) {
+@media (min-width: 769px) and (max-width: 1200px) and (min-height: 501px) {
   .projects-container {
     width: 100%;
     padding: clamp(112px, 10vw, 124px) clamp(230px, 24vw, 290px) 110px clamp(36px, 5vw, 40px);
@@ -179,7 +179,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   .projects-container {
     padding: 104px 20px 24px;
     width: 100%;

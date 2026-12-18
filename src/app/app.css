@@ -146,7 +146,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   .layout-frame:has(app-album) .scrollable-area {
     height: calc(100% - 64px);
   }

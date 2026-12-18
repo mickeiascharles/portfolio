@@ -79,7 +79,7 @@
   box-shadow: var(--shadow-lg);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   .album-container {
     padding: 100px 12px 0;
   }
@@ -107,5 +107,19 @@
 @media (prefers-reduced-motion: reduce) {
   .photo-strip {
     scroll-behavior: auto;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .album-container {
+    padding-top: 80px;
+  }
+
+  .photo-strip {
+    --altura-galeria: calc(100dvh - 166px);
+  }
+
+  .photo-item {
+    padding-block: 6px 14px;
   }
 }

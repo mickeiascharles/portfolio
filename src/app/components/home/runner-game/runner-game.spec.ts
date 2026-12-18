@@ -105,32 +105,44 @@ describe('RunnerGameComponent', () => {
     expect(component.isMuted()).toBeFalse();
   });
 
-  it('uses bigger uniform mobile viewWidth 420 and preserves desktop viewWidth 600', () => {
-    const originalWidth = window.innerWidth;
-    (component as any).stage = {
-      nativeElement: { getBoundingClientRect: () => ({ width: 390, height: 632 }) },
-    };
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
-    try {
-      (component as any).syncCanvasSize();
-      expect((component as any).viewWidth).toBe(420);
-      expect((component as any).logicalHeight).toBe(681);
-      expect((component as any).worldOffsetY).toBe(407);
-      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+  it('fills fullscreen stages in portrait and landscape without distortion and keeps the desktop window', () => {
+    const internal = component as unknown as { stage: unknown; isFullscreen: () => boolean; syncCanvasSize: () => void; viewWidth: number; logicalHeight: number; worldOffsetY: number };
+    const fullscreen = spyOn(internal, 'isFullscreen').and.returnValue(true);
+    const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+    const cases: Array<[number, number, number, number, number]> = [
+      [390, 632, 420, 681, 407],
+      [768, 920, 420, 503, 229],
+      [820, 1080, 420, 553, 279],
+      [844, 300, 675, 240, 0],
+      [1180, 720, 600, 366, 92],
+    ];
+    for (const [width, height, view, logical, offset] of cases) {
+      internal.stage = { nativeElement: { getBoundingClientRect: () => ({ width, height }) } };
+      internal.syncCanvasSize();
+      expect(internal.viewWidth).withContext(width + 'x' + height).toBe(view);
+      expect(internal.logicalHeight).withContext(width + 'x' + height).toBe(logical);
+      expect(internal.worldOffsetY).withContext(width + 'x' + height).toBe(offset);
       const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
-      expect(transform.a).toBeCloseTo(transform.d, 5);
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
-      (component as any).syncCanvasSize();
-      expect((component as any).viewWidth).toBe(600);
-      expect((component as any).logicalHeight).toBe(240);
-      expect((component as any).worldOffsetY).toBe(0);
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      expect(transform.a).toBeCloseTo(transform.d, 2);
     }
+    fullscreen.and.returnValue(false);
+    internal.stage = { nativeElement: { getBoundingClientRect: () => ({ width: 1100, height: 440 }) } };
+    internal.syncCanvasSize();
+    expect(internal.viewWidth).toBe(600);
+    expect(internal.logicalHeight).toBe(240);
+    expect(internal.worldOffsetY).toBe(0);
+  });
+
+  it('recalculates the canvas on resize and orientation change', () => {
+    const sync = spyOn(component as unknown as { syncCanvasSize: () => void }, 'syncCanvasSize');
+    window.dispatchEvent(new Event('orientationchange'));
+    window.dispatchEvent(new Event('resize'));
+    expect(sync).toHaveBeenCalledTimes(2);
   });
 
   it('sizes desktop canvas buffer from real stage width and dpr up to 1260px modal', () => {
     const originalWidth = window.innerWidth;
+    spyOn(component as unknown as { isFullscreen: () => boolean }, 'isFullscreen').and.returnValue(false);
     const originalDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
     (component as any).stage = {
       nativeElement: { getBoundingClientRect: () => ({ width: 1256, height: 502 }) },

@@ -85,7 +85,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   :root {
     --frame: 10px;
     --ctl: 32px;
@@ -95,6 +95,23 @@
 
   [data-theme='dark'] {
     --linha-grade: rgb(255 255 255 / 4%);
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .layout-frame app-navbar .nav-timeline {
+    padding: 64px 24px 12px;
+  }
+
+  .layout-frame app-navbar .mobile-header {
+    margin-bottom: 10px;
+  }
+
+  .layout-frame app-navbar .menu-items-overlay {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: center;
+    gap: 0 24px;
   }
 }
 

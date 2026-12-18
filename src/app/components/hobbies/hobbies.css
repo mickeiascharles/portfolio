@@ -140,7 +140,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   .hobbies-container {
     padding: 80px 20px 0;
     min-height: 0;

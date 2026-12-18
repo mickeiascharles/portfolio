@@ -61,6 +61,7 @@ type CelebrationParticle = {
 
 const WIDTH = 600;
 const MOBILE_VIEW_WIDTH = 420;
+const FULLSCREEN_QUERY = '(max-width: 1024px), (max-height: 500px), (hover: none) and (pointer: coarse) and (max-width: 1366px)';
 const HEIGHT = 240;
 const GROUND = 192;
 const PLAYER_X = 72;
@@ -283,7 +284,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private readonly onKeyDown = (event: KeyboardEvent) => this.handleKey(event);
   private readonly onKeyUp = (event: KeyboardEvent) => this.handleKeyUp(event);
   private readonly onWindowBlur = () => this.resetTouchAndDuck();
-  private readonly onResize = () => this.syncCanvasSize();
+  private readonly onResize = () => {
+    this.syncCanvasSize();
+    requestAnimationFrame(() => this.syncCanvasSize());
+  };
   private readonly onVisibilityChange = () => {
     if (document.hidden) this.audio.stopMusic();
     else if (this.gameState() === 'running' && !this.isMuted()) {
@@ -507,7 +511,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const bounds = stage.getBoundingClientRect();
     const cssWidth = bounds.width > 0 ? bounds.width : WIDTH;
-    if (window.innerWidth > 540) {
+    if (!this.isFullscreen()) {
       const cssHeight = Math.round((cssWidth * HEIGHT) / WIDTH);
       this.viewWidth = WIDTH;
       this.logicalHeight = HEIGHT;
@@ -518,7 +522,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       context.setTransform(scale, 0, 0, scale, 0, 0);
     } else {
       const cssHeight = bounds.height > 0 ? bounds.height : HEIGHT;
-      this.viewWidth = MOBILE_VIEW_WIDTH;
+      const aspect = cssWidth / cssHeight;
+      this.viewWidth = aspect < 1 ? MOBILE_VIEW_WIDTH : Math.max(WIDTH, Math.round(HEIGHT * aspect));
       this.logicalHeight = Math.max(HEIGHT, Math.round((this.viewWidth * cssHeight) / cssWidth));
       this.worldOffsetY = Math.max(0, Math.ceil(this.logicalHeight - WORLD_BOTTOM));
       canvas.width = Math.max(1, Math.round(cssWidth * dpr));
@@ -529,6 +534,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.celestial.clear();
     this.skyGradient = undefined;
     this.draw();
+  }
+
+  private isFullscreen() {
+    return window.matchMedia?.(FULLSCREEN_QUERY).matches ?? window.innerWidth <= 540;
   }
 
   private resetTouchAndDuck() {

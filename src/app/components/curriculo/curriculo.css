@@ -135,7 +135,7 @@
   font-size: 1.15rem;
 }
 
-@media (max-width: 1100px) and (min-width: 769px) {
+@media (max-width: 1100px) and (min-width: 769px) and (min-height: 501px) {
   .curriculo-container {
     padding: clamp(82px, 8vw, 100px) 0 150px;
   }
@@ -147,7 +147,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 500px) {
   .curriculo-container {
     padding: 84px 20px 24px;
   }
