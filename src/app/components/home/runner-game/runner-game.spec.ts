@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LanguageService } from '../../../services/language';
 import { RunnerGameComponent } from './runner-game';
 import { RunnerAudio } from './runner-audio';
+import { RANKING_BACKEND, RunnerRanking } from './runner-ranking';
 
 describe('RunnerGameComponent', () => {
   let fixture: ComponentFixture<RunnerGameComponent>;
@@ -12,20 +13,24 @@ describe('RunnerGameComponent', () => {
   beforeEach(async () => {
     localStorage.removeItem('portfolio-runner-high-score');
     localStorage.removeItem('portfolio-runner-muted');
+    localStorage.setItem('portfolio-runner-name', 'Tester');
     await TestBed.configureTestingModule({
       imports: [RunnerGameComponent],
-      providers: [provideZonelessChangeDetection()],
+      providers: [provideZonelessChangeDetection(), { provide: RANKING_BACKEND, useValue: () => Promise.resolve(null) }],
     }).compileComponents();
     language = TestBed.inject(LanguageService);
     language.setLanguage('pt');
     fixture = TestBed.createComponent(RunnerGameComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+    component.confirmName();
+    fixture.detectChanges();
   });
 
   afterEach(() => {
     fixture.destroy();
     TestBed.inject(RunnerAudio).dispose();
+    localStorage.removeItem('portfolio-runner-name');
   });
 
   it('renders an accessible dialog, live region, and Portuguese copy', () => {
@@ -1237,5 +1242,52 @@ describe('RunnerGameComponent', () => {
     expect(internal.dust.some((particle: { active: boolean }) => particle.active)).toBeTrue();
     internal.reducedMotion = true;
     expect(internal.duckPose().key).toBe('duck');
+  });
+  it('opens on the name screen, keeps game keys for typing and enters the ready screen on confirm', () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(RunnerGameComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    expect(component.gameState()).toBe('name');
+    expect(fixture.nativeElement.querySelector('app-runner-name')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('JOGAR COMO');
+    const space = new KeyboardEvent('keydown', { code: 'Space', cancelable: true });
+    window.dispatchEvent(space);
+    expect(space.defaultPrevented).toBeFalse();
+    expect(component.gameState()).toBe('name');
+    (fixture.nativeElement.querySelector('app-runner-name form') as HTMLFormElement).requestSubmit();
+    fixture.detectChanges();
+    expect(component.gameState()).toBe('ready');
+    expect(fixture.nativeElement.querySelector('app-runner-name')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('PRONTO PARA CORRER');
+  });
+
+  it('shows the leaderboard on game over, submits only new records with the run time and disconnects on close', async () => {
+    const ranking = TestBed.inject(RunnerRanking);
+    const submit = spyOn(ranking, 'submit').and.returnValue(true);
+    const locate = spyOn(ranking, 'locate').and.returnValue(Promise.resolve());
+    const disconnect = spyOn(ranking, 'disconnect').and.callThrough();
+    await new Promise((resolve) => setTimeout(resolve));
+    const internal = component as any;
+    internal.best.set(500);
+    internal.score.set(300);
+    internal.endGame('college');
+    fixture.detectChanges();
+    expect(submit).not.toHaveBeenCalled();
+    expect(locate).toHaveBeenCalledWith(500);
+    expect(fixture.nativeElement.querySelector('.gameover-card app-runner-leaderboard')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.gameover-card').textContent).toContain('RANKING INDISPONÍVEL');
+    expect(fixture.nativeElement.querySelector('.restart-btn')).toBeTruthy();
+
+    internal.gameState.set('running');
+    internal.runStartedAt = performance.now() - 20000;
+    internal.score.set(700);
+    internal.endGame('bugs');
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.calls.mostRecent().args[0]).toBe(700);
+    expect(submit.calls.mostRecent().args[1]).toBeCloseTo(20, 0);
+    expect(locate).toHaveBeenCalledWith(700);
+    component.close();
+    expect(disconnect).toHaveBeenCalled();
   });
 });

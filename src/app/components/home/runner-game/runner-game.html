@@ -69,26 +69,32 @@
         *ngIf="gameState() === 'gameover'"
       >
         <div class="gameover-card" [class.is-record]="isNewRecord()">
-          <strong class="gameover-title">{{ copy().gameOverTitle }}</strong>
-          <span class="obstacle-hit">
-            {{ copy().obstaclePrefix }}: {{ copy().obstacles[obstacleHit()] }}
-          </span>
-          <span class="record-badge" *ngIf="isNewRecord()">
-            <i class="bi bi-trophy-fill" aria-hidden="true"></i>
-            {{ copy().newRecordBadge }}
-          </span>
-          <div class="score-grid">
-            <strong>{{ copy().scoreLabel }}</strong>
-            <strong>{{ copy().bestLabel }}</strong>
-            <span>{{ score().toString().padStart(5, '0') }}</span>
-            <span>{{ best().toString().padStart(5, '0') }}</span>
+          <div class="gameover-main">
+            <strong class="gameover-title">{{ copy().gameOverTitle }}</strong>
+            <span class="obstacle-hit">
+              {{ copy().obstaclePrefix }}: {{ copy().obstacles[obstacleHit()] }}
+            </span>
+            <span class="record-badge" *ngIf="isNewRecord()">
+              <i class="bi bi-trophy-fill" aria-hidden="true"></i>
+              {{ copy().newRecordBadge }}
+            </span>
+            <div class="score-grid">
+              <strong>{{ copy().scoreLabel }}</strong>
+              <strong>{{ copy().bestLabel }}</strong>
+              <span>{{ score().toString().padStart(5, '0') }}</span>
+              <span>{{ best().toString().padStart(5, '0') }}</span>
+            </div>
+            <button type="button" class="restart-btn" (click)="restart()">
+              <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+              {{ copy().restartButton }}
+            </button>
           </div>
-          <button type="button" class="restart-btn" (click)="restart()">
-            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-            {{ copy().restartButton }}
-          </button>
+          <app-runner-leaderboard />
         </div>
       </div>
+      @if (gameState() === 'name') {
+        <app-runner-name (confirmed)="confirmName()" />
+      }
       <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap" aria-live="polite" aria-atomic="true">{{ liveMessage() }}</span>
     </div>
   </section>

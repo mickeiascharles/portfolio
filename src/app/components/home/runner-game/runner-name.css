@@ -1,0 +1,117 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: var(--runner-bg);
+}
+
+.name-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: min(100%, 340px);
+  padding: 18px 20px;
+  background: var(--surface-raised);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-code);
+  text-align: left;
+  animation: rise 0.22s both;
+}
+
+.name-prompt {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.name-prompt::before {
+  content: '> ' / '';
+  color: var(--text-3);
+}
+
+.name-prompt::after {
+  content: '' / '';
+  display: inline-block;
+  width: 0.6em;
+  height: 1.1em;
+  margin-left: 4px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+
+.name-field {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 700 1.1rem var(--font-code);
+  caret-color: var(--accent);
+  outline: 0;
+  user-select: text;
+}
+
+.name-field:focus-visible {
+  box-shadow: var(--shadow-sm);
+}
+
+.name-field[aria-invalid='true'] {
+  border-style: dashed;
+}
+
+.name-current {
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+.name-error {
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+.name-error:empty {
+  display: none;
+}
+
+.name-submit,
+.name-change {
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.name-submit {
+  font-size: 1rem;
+}
+
+.name-change {
+  font-size: 0.8rem;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+@keyframes rise {
+  from { opacity: 0; translate: 0 8px; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .name-card { padding: 12px 16px; gap: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .name-card, .name-prompt::after { animation: none; }
+}

@@ -1,0 +1,105 @@
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.board-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.board-body {
+  border: 2px solid var(--ink);
+  min-height: 2.4em;
+}
+
+.board-list {
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 2.2ch 1fr auto;
+  gap: 8px;
+  padding: 2px 8px;
+  line-height: 1.35;
+}
+
+.board-row.is-player {
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-weight: 700;
+}
+
+.board-pos {
+  text-align: right;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.board-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-you {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.board-score {
+  font-weight: 700;
+}
+
+.board-status,
+.board-me {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.board-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 2.4em;
+  padding: 6px 8px;
+  color: var(--text-2);
+}
+
+.board-me {
+  color: var(--text-2);
+}
+
+.board-me strong {
+  color: var(--text);
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .board { gap: 4px; }
+  .board-list, .board-status, .board-me { font-size: 0.72rem; }
+  .board-row { line-height: 1.2; }
+}

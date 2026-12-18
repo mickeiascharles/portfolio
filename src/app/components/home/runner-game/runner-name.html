@@ -1,0 +1,34 @@
+<form class="name-card" (submit)="submit($event)" novalidate>
+  @if (editing()) {
+    <label class="name-prompt" for="runner-name-field">{{ copy().nameTitle }}</label>
+    <input
+      #field
+      id="runner-name-field"
+      class="name-field"
+      type="text"
+      maxlength="16"
+      autocomplete="nickname"
+      autocapitalize="words"
+      spellcheck="false"
+      enterkeyhint="go"
+      [attr.aria-invalid]="error() ? 'true' : null"
+      aria-describedby="runner-name-error"
+      [value]="draft()"
+      (input)="onInput($any($event.target).value)"
+    />
+  } @else {
+    <span class="name-prompt">{{ copy().playAs }}</span>
+    <strong class="name-current">{{ ranking.name() }}</strong>
+  }
+  <span class="name-error" id="runner-name-error" aria-live="polite">{{ errorText() }}</span>
+  <button #play type="submit" class="run-btn name-submit">
+    <i class="bi bi-play-fill" aria-hidden="true"></i>
+    <span>{{ copy().nameSubmit }}</span>
+  </button>
+  @if (!editing()) {
+    <button type="button" class="link-btn name-change" (click)="change()">
+      <i class="bi bi-pencil" aria-hidden="true"></i>
+      <span>{{ copy().changeName }}</span>
+    </button>
+  }
+</form>

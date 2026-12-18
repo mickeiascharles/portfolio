@@ -19,7 +19,8 @@
 .runner-body,
 .runner-stage,
 .runner-ready,
-.gameover-card {
+.gameover-card,
+.gameover-main {
   display: flex;
   flex-direction: column;
 }
@@ -199,10 +200,23 @@
 
 .gameover-card {
   width: min(100%, 320px);
+  max-height: 100%;
+  overflow-y: auto;
   padding: 16px 18px;
   align-items: center;
   gap: 10px;
   animation: rise 0.22s 0.38s both;
+}
+
+.gameover-main {
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+
+@media (min-width: 600px) {
+  .gameover-card { flex-direction: row; align-items: stretch; width: min(100%, 640px); gap: 18px; }
 }
 
 .record-badge {
@@ -260,7 +274,7 @@
 
 @media (min-width: 960px) {
   .runner-hud { padding: 12px 20px; font-size: 1rem; }
-  .gameover-card { width: min(100%, 380px); padding: 18px 24px; gap: 12px; }
+  .gameover-card { width: min(100%, 680px); padding: 18px 24px; }
 }
 
 @media (max-width: 1024px), (max-height: 500px), (hover: none) and (pointer: coarse) and (max-width: 1366px) {
@@ -278,7 +292,8 @@
   .runner-header { padding-block: max(4px, env(safe-area-inset-top)) 4px; }
   .runner-hud { padding-block: 4px; font-size: 0.85rem; }
   .runner-ready { padding-bottom: 34vh; }
-  .gameover-card { width: min(100%, 460px); padding: 10px 14px; gap: 6px; }
+  .gameover-card { padding: 10px 14px; gap: 14px; }
+  .gameover-main { gap: 6px; }
   .score-grid { padding: 4px; }
   .score-grid span { font-size: 1.05rem; }
 }

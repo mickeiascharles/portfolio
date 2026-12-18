@@ -13,8 +13,11 @@ import {
 } from '@angular/core';
 import { LanguageService, RunnerObstacleId } from '../../../services/language';
 import { RunnerAudio } from './runner-audio';
+import { RunnerLeaderboardComponent } from './runner-leaderboard';
+import { RunnerNameComponent } from './runner-name';
+import { RunnerRanking } from './runner-ranking';
 
-type GameState = 'ready' | 'running' | 'gameover';
+type GameState = 'name' | 'ready' | 'running' | 'gameover';
 type ObstacleKind = 'ground' | 'flying';
 type GestureAction = 'none' | 'jump' | 'duck';
 type Obstacle = {
@@ -195,7 +198,7 @@ const cellHash = (x: number, y: number) =>
 
 @Component({
   selector: 'app-runner-game',
-  imports: [CommonModule],
+  imports: [CommonModule, RunnerNameComponent, RunnerLeaderboardComponent],
   templateUrl: './runner-game.html',
   styleUrl: './runner-game.css',
 })
@@ -207,8 +210,9 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   readonly closed = output<void>();
   readonly language = inject(LanguageService);
   private readonly audio = inject(RunnerAudio);
+  readonly ranking = inject(RunnerRanking);
   readonly copy = computed(() => this.language.text().home.runnerGame);
-  readonly gameState = signal<GameState>('ready');
+  readonly gameState = signal<GameState>('name');
   readonly isDucking = signal(false);
   readonly score = signal(0);
   readonly best = signal(this.readBest());
@@ -228,6 +232,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
   private lastTimestamp = 0;
   private elapsed = 0;
+  private runStartedAt = 0;
   private clock = 0;
   private idleTime = 0;
   private speed = 265;
@@ -352,9 +357,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.focusFrame = requestAnimationFrame(() => {
       this.focusFrame = 0;
-      this.gameWindow?.nativeElement.focus();
+      if (this.gameState() !== 'name') this.gameWindow?.nativeElement.focus();
     });
     this.startAmbient();
+    this.ranking.connect();
   }
 
   ngOnDestroy() {
@@ -364,6 +370,13 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   close() {
     this.cleanup();
     this.closed.emit();
+  }
+
+  confirmName() {
+    if (this.gameState() !== 'name') return;
+    this.gameState.set('ready');
+    this.gameWindow?.nativeElement.focus();
+    this.startAmbient();
   }
 
   jump() {
@@ -480,6 +493,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.close();
       return;
     }
+    if (this.gameState() === 'name') return;
     if (!this.isMuted()) this.audio.unlock();
     if (['Space', 'ArrowUp', 'KeyW'].includes(key)) {
       event.preventDefault();
@@ -593,6 +607,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.nightMix = 0;
     this.nightTarget = 0;
     this.elapsed = 0;
+    this.runStartedAt = performance.now();
     this.speed = 265;
     this.distance = 0;
     this.playerY = 0;
@@ -710,7 +725,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     if (state === 'running') return;
     const dt = Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05);
     this.lastTimestamp = timestamp;
-    if (state === 'ready') {
+    if (state === 'ready' || state === 'name') {
       this.clock += dt;
       this.idleTime += dt;
       this.updatePose(dt);
@@ -820,10 +835,12 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       } catch {}
       if (!this.reducedMotion) this.startCelebration();
       this.audio.playNewRecord();
+      this.ranking.submit(this.score(), (performance.now() - this.runStartedAt) / 1000);
     } else {
       this.audio.playGameOver();
     }
     this.audio.stopMusic(true);
+    this.ranking.locate(this.best());
     const copy = this.copy();
     const announcement = `${copy.liveGameOverPrefix} ${this.score()}. ${copy.liveBestPrefix} ${this.best()}.`;
     this.liveMessage.set(
@@ -861,6 +878,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.audio.pauseSession();
+    this.ranking.disconnect();
   }
 
   private updatePose(dt: number) {
@@ -879,7 +897,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private targetPose(): Pose {
     const state = this.gameState();
     if (state === 'gameover') return this.gameoverPose();
-    if (state === 'ready') return this.idlePose();
+    if (state === 'ready' || state === 'name') return this.idlePose();
     if (this.playerY < 0) return this.airPose();
     const run = this.runPose();
     if (this.reducedMotion) return this.duckTarget ? this.duckPose() : run;

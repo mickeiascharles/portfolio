@@ -35,6 +35,18 @@ type RunnerGameCopy = {
   liveGameOverPrefix: string;
   liveBestPrefix: string;
   liveNewRecord: string;
+  nameTitle: string;
+  nameSubmit: string;
+  playAs: string;
+  changeName: string;
+  nameErrorLength: string;
+  nameErrorInvalid: string;
+  rankingTitle: string;
+  rankingLoading: string;
+  rankingUnavailable: string;
+  rankingEmpty: string;
+  rankingPosition: string;
+  rankingYou: string;
   obstacles: Record<RunnerObstacleId, string>;
 };
 
@@ -229,6 +241,18 @@ const translations: Record<LanguageCode, SiteCopy> = {
         liveGameOverPrefix: 'Fim de jogo. Pontuação',
         liveBestPrefix: 'Recorde',
         liveNewRecord: 'Novo recorde!',
+        nameTitle: 'DIGITE SEU NOME',
+        nameSubmit: 'JOGAR',
+        playAs: 'JOGAR COMO',
+        changeName: 'TROCAR NOME',
+        nameErrorLength: 'Use de 2 a 16 caracteres.',
+        nameErrorInvalid: 'Escolha outro nome.',
+        rankingTitle: 'TOP 10 GLOBAL',
+        rankingLoading: 'CARREGANDO RANKING...',
+        rankingUnavailable: 'RANKING INDISPONÍVEL',
+        rankingEmpty: 'NINGUÉM NO RANKING AINDA',
+        rankingPosition: 'SUA POSIÇÃO',
+        rankingYou: 'você',
         obstacles: {
           college: 'FACULDADE',
           bills: 'CONTAS',
@@ -844,6 +868,18 @@ int main(void) {
         liveGameOverPrefix: 'Game over. Score',
         liveBestPrefix: 'Best',
         liveNewRecord: 'New record!',
+        nameTitle: 'ENTER YOUR NAME',
+        nameSubmit: 'PLAY',
+        playAs: 'PLAY AS',
+        changeName: 'CHANGE NAME',
+        nameErrorLength: 'Use 2 to 16 characters.',
+        nameErrorInvalid: 'Pick another name.',
+        rankingTitle: 'GLOBAL TOP 10',
+        rankingLoading: 'LOADING LEADERBOARD...',
+        rankingUnavailable: 'LEADERBOARD UNAVAILABLE',
+        rankingEmpty: 'NO SCORES YET',
+        rankingPosition: 'YOUR RANK',
+        rankingYou: 'you',
         obstacles: {
           college: 'COLLEGE',
           bills: 'BILLS',

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HomeComponent } from './home';
 import { LanguageService } from '../../services/language';
 import { RunnerAudio } from './runner-game/runner-audio';
+import { RANKING_BACKEND } from './runner-game/runner-ranking';
 
 describe('HomeComponent', () => {
   let component: HomeComponent;
@@ -12,7 +13,7 @@ describe('HomeComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [HomeComponent],
-      providers: [provideZonelessChangeDetection()],
+      providers: [provideZonelessChangeDetection(), { provide: RANKING_BACKEND, useValue: () => Promise.resolve(null) }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(HomeComponent);

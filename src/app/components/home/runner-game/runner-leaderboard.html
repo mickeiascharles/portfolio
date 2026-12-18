@@ -1,0 +1,47 @@
+<section class="board" aria-labelledby="runner-board-title">
+  <h3 class="board-title" id="runner-board-title">
+    <i class="bi bi-globe2" aria-hidden="true"></i>
+    {{ copy().rankingTitle }}
+  </h3>
+  <div class="board-body" aria-live="polite" [attr.aria-busy]="view() === 'loading'">
+    @switch (view()) {
+      @case ('list') {
+        <ol class="board-list">
+          @for (entry of ranking.top(); track entry.id; let i = $index) {
+            <li
+              class="board-row"
+              [class.is-player]="entry.id === ranking.playerId"
+              [attr.aria-current]="entry.id === ranking.playerId ? 'true' : null"
+            >
+              <span class="board-pos">{{ i + 1 }}</span>
+              <span class="board-name">
+                {{ entry.name }}
+                @if (entry.id === ranking.playerId) {
+                  <span class="board-you">({{ copy().rankingYou }})</span>
+                }
+              </span>
+              <span class="board-score">{{ pad(entry.score) }}</span>
+            </li>
+          }
+        </ol>
+      }
+      @case ('empty') {
+        <p class="board-status">{{ copy().rankingEmpty }}</p>
+      }
+      @case ('unavailable') {
+        <p class="board-status is-off">
+          <i class="bi bi-wifi-off" aria-hidden="true"></i>
+          {{ copy().rankingUnavailable }}
+        </p>
+      }
+      @default {
+        <p class="board-status">{{ copy().rankingLoading }}</p>
+      }
+    }
+  </div>
+  @if (view() === 'list' || view() === 'empty') {
+    @if (ranking.position(); as position) {
+      <p class="board-me">{{ copy().rankingPosition }}: <strong>#{{ position }}</strong></p>
+    }
+  }
+</section>
