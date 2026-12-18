@@ -23,37 +23,57 @@ describe('RunnerGameComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => fixture.destroy());
+  afterEach(() => {
+    fixture.destroy();
+    TestBed.inject(RunnerAudio).dispose();
+  });
 
   it('renders an accessible dialog, live region, and Portuguese copy', () => {
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(dialog.getAttribute('aria-labelledby')).toBe('runner-title');
     expect(fixture.nativeElement.querySelector('[aria-live="polite"]')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('#runner-title').textContent).toContain('MICK RUN // ./vida');
+    expect(fixture.nativeElement.querySelector('#runner-title').textContent.trim()).toBe('MICK RUN');
     expect(fixture.nativeElement.querySelector('.runner-hud').textContent).toContain('RECORDE');
     expect(fixture.nativeElement.textContent).toContain('PRONTO PARA CORRER');
     expect(component.copy().readyHint).toContain('ESPAÇO');
-    expect(component.copy().readyHint).toContain('ABAIXAR');
+    expect(component.copy().readyHint).toContain('DESLIZE ↑ / ↓');
     expect(component.copy().obstaclePrefix).toBe('OBSTÁCULO');
     expect(component.copy().restartButton).toBe('RECOMEÇAR');
     expect(component.copy().obstacles.meeting).toBe('REUNIÃO');
   });
 
-  it('updates the title, HUD, obstacle labels, and controls in English', () => {
+  it('updates the HUD, obstacle labels, and gesture hint in English with MICK RUN title', () => {
     language.setLanguage('en');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#runner-title').textContent).toContain('./life');
+    expect(fixture.nativeElement.querySelector('#runner-title').textContent.trim()).toBe('MICK RUN');
     expect(fixture.nativeElement.querySelector('.runner-hud').textContent).toContain('BEST');
+    expect(component.copy().readyHint).toContain('SWIPE ↑ / ↓');
     expect(component.copy().obstacles.college).toBe('COLLEGE');
     expect(component.copy().obstacles.email).toBe('EMAIL');
     expect(component.copy().obstacles.meeting).toBe('MEETING');
-    expect(component.copy().duckButton).toBe('DUCK');
     expect(component.copy().gameOverTitle).toBe('GAME OVER');
   });
 
+  it('omits footer, touch buttons, runner-hint, and dead copy keys while preserving close actions', () => {
+    expect(fixture.nativeElement.querySelector('.runner-footer')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.touch-controls')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.touch-btn')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.runner-hint')).toBeNull();
+    expect('controlsHint' in component.copy()).toBeFalse();
+    expect('duckButton' in component.copy()).toBeFalse();
+    expect('jumpButton' in component.copy()).toBeFalse();
+
+    const closed = jasmine.createSpy('closed');
+    component.closed.subscribe(closed);
+    (fixture.nativeElement.querySelector('.runner-close') as HTMLButtonElement).click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    (fixture.nativeElement.querySelector('.runner-overlay') as HTMLElement).click();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
   it('localizes and persists mute without creating audio before a gesture', () => {
-    const audio = (component as any).audio;
+    const audio = TestBed.inject(RunnerAudio);
     const unlock = spyOn(audio, 'unlock').and.callThrough();
     const button = fixture.nativeElement.querySelector('.runner-mute') as HTMLButtonElement;
     expect(unlock).not.toHaveBeenCalled();
@@ -76,7 +96,7 @@ describe('RunnerGameComponent', () => {
   });
 
   it('plays duck sound only on transition and does not mute for reduced motion', () => {
-    const playDuck = spyOn((component as any).audio, 'playDuck');
+    const playDuck = spyOn(TestBed.inject(RunnerAudio), 'playDuck');
     (component as any).reducedMotion = true;
     component.jump();
     component.startDuck();
@@ -85,7 +105,7 @@ describe('RunnerGameComponent', () => {
     expect(component.isMuted()).toBeFalse();
   });
 
-  it('uses proportional mobile canvas sizing and preserves desktop height', () => {
+  it('uses bigger uniform mobile viewWidth 420 and preserves desktop viewWidth 600', () => {
     const originalWidth = window.innerWidth;
     (component as any).stage = {
       nativeElement: { getBoundingClientRect: () => ({ width: 390, height: 632 }) },
@@ -93,13 +113,15 @@ describe('RunnerGameComponent', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     try {
       (component as any).syncCanvasSize();
-      expect((component as any).logicalHeight).toBe(972);
-      expect((component as any).worldOffsetY).toBe(600);
+      expect((component as any).viewWidth).toBe(420);
+      expect((component as any).logicalHeight).toBe(681);
+      expect((component as any).worldOffsetY).toBe(407);
       const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
       const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
-      expect(transform.a).toBe(transform.d);
+      expect(transform.a).toBeCloseTo(transform.d, 5);
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
       (component as any).syncCanvasSize();
+      expect((component as any).viewWidth).toBe(600);
       expect((component as any).logicalHeight).toBe(240);
       expect((component as any).worldOffsetY).toBe(0);
     } finally {
@@ -107,16 +129,46 @@ describe('RunnerGameComponent', () => {
     }
   });
 
-  it('cleans resize observer and listeners when closed', () => {
+  it('sizes desktop canvas buffer from real stage width and dpr up to 1260px modal', () => {
+    const originalWidth = window.innerWidth;
+    const originalDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    (component as any).stage = {
+      nativeElement: { getBoundingClientRect: () => ({ width: 1256, height: 502 }) },
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    try {
+      (component as any).syncCanvasSize();
+      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+      const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
+      expect(canvas.width).toBe(2512);
+      expect(canvas.height).toBe(1004);
+      expect((component as any).viewWidth).toBe(600);
+      expect((component as any).logicalHeight).toBe(240);
+      expect((component as any).worldOffsetY).toBe(0);
+      expect(transform.a).toBeCloseTo(2512 / 600, 4);
+      expect(transform.d).toBeCloseTo(2512 / 600, 4);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      if (originalDpr) Object.defineProperty(window, 'devicePixelRatio', originalDpr);
+    }
+  });
+
+  it('cleans resize observer, capture-phase audio listeners, and pauses audio session on close', () => {
     const observer = jasmine.createSpyObj<ResizeObserver>('ResizeObserver', ['disconnect']);
+    const pauseSession = spyOn(TestBed.inject(RunnerAudio), 'pauseSession');
     (component as any).resizeObserver = observer;
     const removeWindowListener = spyOn(window, 'removeEventListener').and.callThrough();
     const removeDocumentListener = spyOn(document, 'removeEventListener').and.callThrough();
     component.close();
     expect(observer.disconnect).toHaveBeenCalled();
+    expect(pauseSession).toHaveBeenCalled();
     expect(removeWindowListener).toHaveBeenCalledWith('resize', (component as any).onResize);
     expect(removeWindowListener).toHaveBeenCalledWith('orientationchange', (component as any).onResize);
     expect(removeDocumentListener).toHaveBeenCalledWith('visibilitychange', (component as any).onVisibilityChange);
+    for (const eventName of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown']) {
+      expect(removeWindowListener).toHaveBeenCalledWith(eventName, (component as any).onAudioUnlock, true);
+    }
   });
 
   it('handles blocked mute storage writes without failing', () => {
@@ -149,7 +201,7 @@ describe('RunnerGameComponent', () => {
 
   it('pauses music when the document becomes hidden', () => {
     const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
-    const stopMusic = spyOn((component as any).audio, 'stopMusic');
+    const stopMusic = spyOn(TestBed.inject(RunnerAudio), 'stopMusic');
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     try {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -206,30 +258,42 @@ describe('RunnerGameComponent', () => {
     expect((component as any).velocityY).toBe(340);
   });
 
-  it('renders localized mobile duck and jump buttons with shared button styling', () => {
-    const controls = fixture.nativeElement.querySelector('.touch-controls');
-    const buttons = fixture.nativeElement.querySelectorAll('.touch-btn');
-    expect(controls).toBeTruthy();
-    expect(buttons.length).toBe(2);
-    expect(buttons[0].getAttribute('aria-label')).toBe('ABAIXAR');
-    expect(buttons[0].querySelector('.bi-chevron-down')).toBeTruthy();
-    expect(buttons[1].querySelector('.bi-chevron-up')).toBeTruthy();
-    expect(buttons[1].textContent).toContain('PULAR');
-    buttons[0].dispatchEvent(new PointerEvent('pointerdown', { cancelable: true }));
-    expect(component.isDucking()).toBeFalse();
+  it('triggers immediate jump on touch swipe up and supports fast reversal to duck', () => {
     component.jump();
-    buttons[0].dispatchEvent(new PointerEvent('pointerdown', { cancelable: true }));
-    fixture.detectChanges();
+    (component as any).velocityY = 0;
+    const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', {
+      pointerId: 5,
+      pointerType: 'touch',
+      clientX: 100,
+      clientY: 120,
+      cancelable: true,
+    }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', {
+      pointerId: 5,
+      pointerType: 'touch',
+      clientX: 104,
+      clientY: 100,
+      cancelable: true,
+    }));
+    expect((component as any).velocityY).toBe(-390);
+    (component as any).playerY = -20;
+    canvas.dispatchEvent(new PointerEvent('pointermove', {
+      pointerId: 5,
+      pointerType: 'touch',
+      clientX: 104,
+      clientY: 120,
+      cancelable: true,
+    }));
     expect(component.isDucking()).toBeTrue();
-    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
-    expect(buttons[0].classList.contains('is-active')).toBeTrue();
-    buttons[0].dispatchEvent(new PointerEvent('pointercancel', { cancelable: true }));
-    fixture.detectChanges();
-    expect(component.isDucking()).toBeFalse();
-    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
-    expect(buttons[0].classList.contains('is-active')).toBeFalse();
-    buttons[0].dispatchEvent(new PointerEvent('pointerdown', { cancelable: true }));
-    buttons[0].dispatchEvent(new PointerEvent('pointerleave', { cancelable: true }));
+    expect((component as any).velocityY).toBe(340);
+    canvas.dispatchEvent(new PointerEvent('pointerup', {
+      pointerId: 5,
+      pointerType: 'touch',
+      clientX: 104,
+      clientY: 120,
+      cancelable: true,
+    }));
     expect(component.isDucking()).toBeFalse();
   });
 
@@ -240,50 +304,134 @@ describe('RunnerGameComponent', () => {
     canvas.dispatchEvent(new PointerEvent('pointerdown', {
       pointerId: 7,
       pointerType: 'touch',
+      clientX: 80,
       clientY: 40,
       cancelable: true,
     }));
     canvas.dispatchEvent(new PointerEvent('pointermove', {
       pointerId: 7,
       pointerType: 'touch',
-      clientY: 66,
+      clientX: 82,
+      clientY: 60,
       cancelable: true,
     }));
     expect(component.isDucking()).toBeTrue();
     canvas.dispatchEvent(new PointerEvent('pointerup', {
       pointerId: 7,
       pointerType: 'touch',
-      clientY: 66,
+      clientX: 82,
+      clientY: 60,
       cancelable: true,
     }));
     expect(component.isDucking()).toBeFalse();
     expect((component as any).velocityY).toBe(0);
   });
 
-  it('jumps on a touch tap without mistaking it for a swipe', () => {
+  it('ignores horizontal swipes and jumps on a quick tap', () => {
     component.jump();
     (component as any).velocityY = 0;
     const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
     canvas.dispatchEvent(new PointerEvent('pointerdown', {
+      pointerId: 9,
+      pointerType: 'touch',
+      clientX: 50,
+      clientY: 80,
+      cancelable: true,
+    }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', {
+      pointerId: 9,
+      pointerType: 'touch',
+      clientX: 110,
+      clientY: 100,
+      cancelable: true,
+    }));
+    expect(component.isDucking()).toBeFalse();
+    expect((component as any).velocityY).toBe(0);
+    canvas.dispatchEvent(new PointerEvent('pointercancel', {
+      pointerId: 9,
+      pointerType: 'touch',
+      cancelable: true,
+    }));
+
+    canvas.dispatchEvent(new PointerEvent('pointerdown', {
       pointerId: 8,
       pointerType: 'touch',
+      clientX: 50,
       clientY: 40,
       cancelable: true,
     }));
     canvas.dispatchEvent(new PointerEvent('pointerup', {
       pointerId: 8,
       pointerType: 'touch',
+      clientX: 51,
       clientY: 42,
       cancelable: true,
     }));
     expect((component as any).velocityY).toBe(-390);
   });
 
-  it('calibrates email and meeting to collide standing and pass while ducking', () => {
+  it('adds IT obstacles with PT/EN labels, balanced pools, standard sizes and safe drawing', () => {
+    const internal = component as unknown as {
+      obstacles: Array<{ id: string; kind: string; x: number; y: number; width: number; height: number; phase: number }>;
+      lastObstacle: string | undefined;
+      spawnObstacle: (kind: 'ground' | 'flying') => void;
+      intersectsPlayer: (obstacle: object) => boolean;
+      drawObstacle: (ctx: CanvasRenderingContext2D, obstacle: object, mix: number) => void;
+    };
+    const language = TestBed.inject(LanguageService);
+    const novos = { merge: ['MERGE CONFLICT', 'MERGE CONFLICT'], server: ['ERRO 500', 'ERROR 500'], friday: ['DEPLOY NA SEXTA', 'FRIDAY DEPLOY'], legacy: ['CÓDIGO LEGADO', 'LEGACY CODE'], bsod: ['TELA AZUL', 'BLUE SCREEN'], nullptr: ['NULL POINTER', 'NULL POINTER'], dating: ['DR', 'DTR'] } as const;
+    for (const [id, [pt, en]] of Object.entries(novos)) {
+      language.setLanguage('pt');
+      expect(component.copy().obstacles[id as keyof typeof novos]).toBe(pt);
+      language.setLanguage('en');
+      expect(component.copy().obstacles[id as keyof typeof novos]).toBe(en);
+    }
+    language.setLanguage('pt');
+    localStorage.setItem('portfolio-language', 'pt');
+    const random = spyOn(Math, 'random');
+    const seen = new Set<string>();
+    for (const roll of [0.1, 0.7]) {
+      for (const pick of [0, 0.3, 0.6, 0.95]) {
+        for (const kind of ['ground', 'flying'] as const) {
+          internal.obstacles = [];
+          internal.lastObstacle = undefined;
+          random.and.returnValues(roll, pick, 0.5);
+          internal.spawnObstacle(kind);
+          const spawned = internal.obstacles[0];
+          seen.add(spawned.id);
+          expect(spawned.kind).toBe(kind);
+          if (kind === 'flying') expect(spawned.y).toBe(spawned.id === 'email' ? 112 : 110);
+          else expect(spawned.y + spawned.height).toBe(192);
+        }
+      }
+    }
+    random.and.callThrough();
+    for (const id of Object.keys(novos).filter((id) => id !== 'dating')) expect(seen.has(id)).withContext(id).toBeTrue();
+    for (const id of ['college', 'bills', 'bugs', 'dating', 'email', 'meeting']) expect(seen.has(id)).withContext(id).toBeTrue();
+    const sizes = { merge: [40, 34], server: [30, 46], friday: [36, 38], legacy: [34, 36] } as const;
+    for (const [id, [width, height]] of Object.entries(sizes)) {
+      expect(width).toBeGreaterThanOrEqual(30);
+      expect(width).toBeLessThanOrEqual(42);
+      expect(height).toBeLessThanOrEqual(48);
+      const obstacle = { id, kind: 'ground', x: 68 - width / 2 + 10, y: 192 - height, width, height, phase: 0 };
+      expect(internal.intersectsPlayer(obstacle)).withContext(id).toBeTrue();
+      obstacle.x = 300;
+      expect(internal.intersectsPlayer(obstacle)).withContext(id).toBeFalse();
+    }
+    const ctx = (fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement).getContext('2d')!;
+    for (const id of Object.keys(novos).filter((id) => id !== 'dating')) {
+      const flying = id === 'bsod' || id === 'nullptr';
+      for (const mix of [0, 0.5, 1]) {
+        expect(() => internal.drawObstacle(ctx, { id, kind: flying ? 'flying' : 'ground', x: 200, y: flying ? 110 : 156, width: 40, height: 36, phase: 0.3 }, mix)).not.toThrow();
+      }
+    }
+  });
+
+  it('calibrates every flyer to collide standing and pass while ducking', () => {
     component.jump();
-    for (const id of ['email', 'meeting'] as const) {
+    for (const id of ['email', 'meeting', 'bsod', 'nullptr'] as const) {
       if (component.gameState() === 'gameover') {
-        (component as any).lastCollision = performance.now() - 281;
+        (component as any).lastCollision = performance.now() - 451;
         component.restart();
       }
       (component as any).playerY = 0;
@@ -291,7 +439,7 @@ describe('RunnerGameComponent', () => {
         id,
         kind: 'flying',
         x: 68,
-        y: 132,
+        y: id === 'email' ? 112 : 110,
         width: 44,
         height: 26,
         phase: 0,
@@ -334,7 +482,7 @@ describe('RunnerGameComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('NOVO RECORDE');
     component.restart();
     expect(component.gameState()).toBe('gameover');
-    (component as any).lastCollision = performance.now() - 281;
+    (component as any).lastCollision = performance.now() - 451;
     component.restart();
     expect(component.gameState()).toBe('running');
   });
@@ -392,7 +540,7 @@ describe('RunnerGameComponent', () => {
     (component as any).score.set(42);
     (component as any).best.set(12);
     (component as any).endGame('college');
-    (component as any).lastCollision = performance.now() - 281;
+    (component as any).lastCollision = performance.now() - 451;
     component.restart();
     expect(cancelFrame).toHaveBeenCalledWith(91);
     expect((component as any).celebrationParticles).toEqual([]);
@@ -445,58 +593,13 @@ describe('RunnerGameComponent', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
-  it('removes keyup and blur listeners on destroy', () => {
-    const removeListener = spyOn(window, 'removeEventListener').and.callThrough();
-    fixture.destroy();
-    expect(removeListener).toHaveBeenCalledWith('keyup', (component as any).onKeyUp);
-    expect(removeListener).toHaveBeenCalledWith('blur', (component as any).onWindowBlur);
-  });
-
-  it('disposes audio and disconnects resize observer on destroy', () => {
+  it('pauses audio session and disconnects resize observer on destroy', () => {
     const observer = jasmine.createSpyObj<ResizeObserver>('ResizeObserver', ['disconnect']);
-    const dispose = spyOn((component as any).audio, 'dispose');
+    const pauseSession = spyOn(TestBed.inject(RunnerAudio), 'pauseSession');
     (component as any).resizeObserver = observer;
     fixture.destroy();
     expect(observer.disconnect).toHaveBeenCalled();
-    expect(dispose).toHaveBeenCalled();
-  });
-
-  it('registers and removes multi-event audio unlock listeners in cleanup', () => {
-    const audio = (component as any).audio;
-    const unlock = spyOn(audio, 'unlock');
-    const removeWindowListener = spyOn(window, 'removeEventListener').and.callThrough();
-    window.dispatchEvent(new Event('click'));
-    window.dispatchEvent(new Event('touchstart'));
-    window.dispatchEvent(new Event('touchend'));
-    expect(unlock).toHaveBeenCalledTimes(3);
-    component.close();
-    expect(removeWindowListener).toHaveBeenCalledWith('click', (component as any).onAudioUnlock);
-    expect(removeWindowListener).toHaveBeenCalledWith('touchstart', (component as any).onAudioUnlock);
-    expect(removeWindowListener).toHaveBeenCalledWith('touchend', (component as any).onAudioUnlock);
-  });
-
-  it('sizes desktop canvas buffer from real stage width and dpr without upscaling from 600px', () => {
-    const originalWidth = window.innerWidth;
-    const originalDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
-    (component as any).stage = {
-      nativeElement: { getBoundingClientRect: () => ({ width: 1076, height: 430 }) },
-    };
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
-    try {
-      (component as any).syncCanvasSize();
-      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
-      const transform = (canvas.getContext('2d') as CanvasRenderingContext2D).getTransform();
-      expect(canvas.width).toBe(2152);
-      expect(canvas.height).toBe(860);
-      expect((component as any).logicalHeight).toBe(240);
-      expect((component as any).worldOffsetY).toBe(0);
-      expect(transform.a).toBeCloseTo(2152 / 600, 4);
-      expect(transform.d).toBeCloseTo(2152 / 600, 4);
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
-      if (originalDpr) Object.defineProperty(window, 'devicePixelRatio', originalDpr);
-    }
+    expect(pauseSession).toHaveBeenCalled();
   });
 
   it('waits for suspended AudioContext resume before scheduling and aborts on mute or dispose', async () => {
@@ -508,7 +611,10 @@ describe('RunnerGameComponent', () => {
       currentTime: number;
       destination: object;
       resume: jasmine.Spy;
+      suspend: jasmine.Spy;
       close: jasmine.Spy;
+      addEventListener: jasmine.Spy;
+      removeEventListener: jasmine.Spy;
       createGain: jasmine.Spy;
       createOscillator: jasmine.Spy;
       createDynamicsCompressor: jasmine.Spy;
@@ -539,7 +645,13 @@ describe('RunnerGameComponent', () => {
               };
             }),
         ),
+        suspend: jasmine.createSpy('suspend').and.callFake(() => {
+          mockContext.state = 'suspended';
+          return Promise.resolve();
+        }),
         close: jasmine.createSpy('close').and.returnValue(Promise.resolve()),
+        addEventListener: jasmine.createSpy('addEventListener'),
+        removeEventListener: jasmine.createSpy('removeEventListener'),
         createGain: jasmine.createSpy('createGain').and.callFake(() => {
           if (mockContext.createGain.calls.count() === 1) return masterGain;
           return {
@@ -588,7 +700,7 @@ describe('RunnerGameComponent', () => {
       resolveResume();
       await Promise.resolve();
       await Promise.resolve();
-      expect(createdOscillators.length).toBe(1);
+      expect(createdOscillators.length).toBe(2);
       expect(createdOscillators[0].start).toHaveBeenCalled();
       runnerAudio.dispose();
 
@@ -616,7 +728,167 @@ describe('RunnerGameComponent', () => {
     }
   });
 
-  it('calibrates master gain, compressor fallback, sustain envelope, all 5 SFX, and BGM loop', () => {
+  it('survives consecutive open/close cycles, interrupted state, and retries BGM on statechange', async () => {
+    const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    const createdOscillators: Array<{ start: jasmine.Spy; stop: jasmine.Spy }> = [];
+    const stateListeners: Array<() => void> = [];
+    let constructCount = 0;
+    let shouldFailResume = false;
+    let primeCount = 0;
+
+    const mockContext = {
+      state: 'suspended',
+      currentTime: 2,
+      destination: {},
+      resume: jasmine.createSpy('resume').and.callFake(() => {
+        if (shouldFailResume) return Promise.reject(new Error('transient'));
+        mockContext.state = 'running';
+        return Promise.resolve();
+      }),
+      suspend: jasmine.createSpy('suspend').and.callFake(() => {
+        mockContext.state = 'suspended';
+        return Promise.resolve();
+      }),
+      close: jasmine.createSpy('close').and.callFake(() => {
+        mockContext.state = 'closed';
+        return Promise.resolve();
+      }),
+      addEventListener: jasmine.createSpy('addEventListener').and.callFake((type: string, fn: () => void) => {
+        if (type === 'statechange') stateListeners.push(fn);
+      }),
+      removeEventListener: jasmine.createSpy('removeEventListener'),
+      createBuffer: jasmine.createSpy('createBuffer').and.returnValue({ length: 1 }),
+      createBufferSource: jasmine.createSpy('createBufferSource').and.callFake(() => ({
+        buffer: null,
+        connect: jasmine.createSpy('connect'),
+        disconnect: jasmine.createSpy('disconnect'),
+        onended: null,
+        start: jasmine.createSpy('start').and.callFake(() => {
+          primeCount++;
+        }),
+      })),
+      createGain: jasmine.createSpy('createGain').and.callFake(() => ({
+        gain: {
+          value: 0,
+          setValueAtTime: jasmine.createSpy('setValueAtTime'),
+          linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+          exponentialRampToValueAtTime: jasmine.createSpy('exponentialRampToValueAtTime'),
+        },
+        connect: jasmine.createSpy('connect'),
+        disconnect: jasmine.createSpy('disconnect'),
+      })),
+      createOscillator: jasmine.createSpy('createOscillator').and.callFake(() => {
+        const osc = {
+          type: 'triangle',
+          frequency: {
+            setValueAtTime: jasmine.createSpy('setValueAtTime'),
+            linearRampToValueAtTime: jasmine.createSpy('linearRampToValueAtTime'),
+          },
+          connect: jasmine.createSpy('connect'),
+          disconnect: jasmine.createSpy('disconnect'),
+          start: jasmine.createSpy('start'),
+          stop: jasmine.createSpy('stop'),
+          onended: null as (() => void) | null,
+        };
+        createdOscillators.push(osc);
+        return osc;
+      }),
+    };
+
+    try {
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () {
+          constructCount++;
+          return mockContext;
+        },
+      });
+      const sharedAudio = new RunnerAudio();
+      for (let cycle = 0; cycle < 5; cycle++) {
+        const before = createdOscillators.length;
+        sharedAudio.unlock();
+        await Promise.resolve();
+        expect(mockContext.state).toBe('running');
+        sharedAudio.playJump();
+        sharedAudio.startMusic(() => 265);
+        expect(createdOscillators.length).toBeGreaterThan(before);
+        sharedAudio.pauseSession();
+        expect(mockContext.state).toBe('suspended');
+      }
+      expect(constructCount).toBe(1);
+      expect(primeCount).toBe(5);
+
+      mockContext.state = 'interrupted';
+      shouldFailResume = true;
+      sharedAudio.startMusic(() => 265);
+      await Promise.resolve();
+      await Promise.resolve();
+      const countBeforeRecovery = createdOscillators.length;
+      shouldFailResume = false;
+      mockContext.state = 'running';
+      stateListeners.forEach((listener) => listener());
+      expect(createdOscillators.length).toBeGreaterThan(countBeforeRecovery);
+      sharedAudio.dispose();
+    } finally {
+      if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
+    }
+  });
+
+  it('queues resume when unlock runs while pauseSession suspend is still in flight', async () => {
+    const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    let finishSuspend!: () => void;
+    const mockContext = {
+      state: 'running',
+      currentTime: 2,
+      destination: {},
+      suspend: jasmine.createSpy('suspend').and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSuspend = () => {
+              mockContext.state = 'suspended';
+              resolve();
+            };
+          }),
+      ),
+      resume: jasmine.createSpy('resume').and.callFake(() => {
+        mockContext.state = 'running';
+        return Promise.resolve();
+      }),
+      close: jasmine.createSpy('close').and.returnValue(Promise.resolve()),
+      addEventListener: jasmine.createSpy('addEventListener'),
+      removeEventListener: jasmine.createSpy('removeEventListener'),
+      createGain: jasmine.createSpy('createGain').and.returnValue({
+        gain: { value: 0 },
+        connect: jasmine.createSpy('connect'),
+        disconnect: jasmine.createSpy('disconnect'),
+      }),
+    };
+    try {
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: function () {
+          return mockContext;
+        },
+      });
+      const audio = new RunnerAudio();
+      audio.unlock();
+      audio.pauseSession();
+      expect(mockContext.state).toBe('running');
+      audio.unlock();
+      expect(mockContext.resume).toHaveBeenCalledTimes(1);
+      finishSuspend();
+      await Promise.resolve();
+      expect(mockContext.state).toBe('suspended');
+      audio.unlock();
+      expect(mockContext.resume).toHaveBeenCalledTimes(2);
+      expect(mockContext.state).toBe('running');
+      audio.dispose();
+    } finally {
+      if (audioDescriptor) Object.defineProperty(window, 'AudioContext', audioDescriptor);
+    }
+  });
+
+  it('calibrates master gain, music bus, envelopes, every SFX, layered trap loop and tape stop', () => {
     const audioDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext');
     const createdGains: Array<{
       gain: {
@@ -700,15 +972,53 @@ describe('RunnerGameComponent', () => {
       expect(createdGains[0].gain.value).toBeCloseTo(0.62, 2);
       expect(createdGains[0].connect).toHaveBeenCalledWith(compressor);
       expect(compressor.connect).toHaveBeenCalledWith(destination);
-      expect(createdGains[1].gain.linearRampToValueAtTime).toHaveBeenCalledTimes(2);
-      expect(createdGains[1].gain.exponentialRampToValueAtTime).toHaveBeenCalledTimes(1);
+      expect(createdGains[1].gain.value).toBeCloseTo(0.5, 2);
+      expect(createdGains[1].connect).toHaveBeenCalledWith(createdGains[0]);
+      expect(createdGains[2].gain.linearRampToValueAtTime).toHaveBeenCalledTimes(1);
+      expect(createdGains[2].gain.exponentialRampToValueAtTime).toHaveBeenCalledTimes(1);
+      expect(createdGains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.5 * 0.55, 2);
 
       audio.playDuck();
       audio.playMilestone();
       audio.playGameOver();
       audio.playNewRecord();
       audio.startMusic(() => 300);
-      expect(createdOscillators.length).toBe(1 + 1 + 2 + 6 + 8 + 1);
+      expect(createdOscillators.length).toBe(2 + 1 + 8 + 3 + 8 + 3);
+      expect(createdOscillators.slice(-3).every((osc) => osc.type === 'sawtooth')).toBeTrue();
+
+      const before = createdOscillators.length;
+      audio.playLand();
+      audio.playStep(false);
+      audio.playClick();
+      audio.playNight(true);
+      expect(createdOscillators.length).toBe(before + 4);
+
+      const internal = audio as unknown as { playBeat: (ctx: unknown, step: number, at: number, st: number, drive: number) => void; context: unknown };
+      const calm = createdOscillators.length;
+      internal.playBeat(internal.context, 32 + 3, 3, 0.1, 0);
+      expect(createdOscillators.length).toBe(calm);
+      const hype = createdOscillators.length;
+      internal.playBeat(internal.context, 32 + 3, 3, 0.1, 1);
+      expect(createdOscillators.slice(hype).map((osc) => osc.type).sort()).toEqual(['sawtooth', 'sine', 'sine', 'square', 'square']);
+
+      const music = createdOscillators.length;
+      internal.playBeat(internal.context, 32, 3, 0.1, 1);
+      const musicNodes = (audio as unknown as { musicNodes: Set<unknown> }).musicNodes;
+      expect(musicNodes.size).toBeGreaterThan(0);
+      expect(createdOscillators.length).toBeGreaterThan(music);
+      const clock = jasmine.clock();
+      clock.install();
+      try {
+        audio.startMusic(() => 300);
+        const tapeStart = createdOscillators.length;
+        audio.stopMusic(true);
+        expect(createdGains[1].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.0001, 2.6);
+        expect(createdOscillators.slice(tapeStart).some((osc) => osc.stop.calls.count() > 1)).toBeFalse();
+        clock.tick(700);
+        expect(createdGains[1].gain.value).toBeCloseTo(0.5, 2);
+      } finally {
+        clock.uninstall();
+      }
       audio.dispose();
 
       const fallback = installRunningContext(false);
@@ -721,24 +1031,199 @@ describe('RunnerGameComponent', () => {
     }
   });
 
-  it('omits runner-hint and controlsHint while preserving touch controls and close actions', () => {
-    expect(fixture.nativeElement.querySelector('.runner-hint')).toBeNull();
-    expect('controlsHint' in component.copy()).toBeFalse();
-    language.setLanguage('en');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.runner-hint')).toBeNull();
-    expect('controlsHint' in component.copy()).toBeFalse();
-    expect(fixture.nativeElement.querySelector('.runner-footer > .touch-controls > .duck-btn')).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('.runner-footer > .touch-controls > .jump-btn')).toBeTruthy();
+  it('cycles smoothly between day and night every 300 points and resets to day on startGame', () => {
+    const internal = component as unknown as {
+      nightMix: number;
+      updateNightCycle: (dt: number) => void;
+      startGame: () => void;
+      draw: () => void;
+      obstacles: Array<{
+        id: 'college' | 'email';
+        kind: 'ground' | 'flying';
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        phase: number;
+      }>;
+    };
 
-    const closed = jasmine.createSpy('closed');
-    component.closed.subscribe(closed);
-    const closeBtn = fixture.nativeElement.querySelector('.runner-close') as HTMLButtonElement;
-    closeBtn.click();
-    expect(closed).toHaveBeenCalledTimes(1);
+    expect(internal.nightMix).toBe(0);
+    component.score.set(299);
+    internal.updateNightCycle(0.7);
+    expect(internal.nightMix).toBe(0);
 
-    const overlay = fixture.nativeElement.querySelector('.runner-overlay') as HTMLElement;
-    overlay.click();
-    expect(closed).toHaveBeenCalledTimes(2);
+    component.score.set(300);
+    internal.updateNightCycle(1.2);
+    expect(internal.nightMix).toBeCloseTo(0.5, 2);
+    expect(() => internal.draw()).not.toThrow();
+
+    internal.updateNightCycle(1.3);
+    expect(internal.nightMix).toBe(1);
+    internal.obstacles = [
+      { id: 'college', kind: 'ground', x: 240, y: 158, width: 32, height: 34, phase: 0 },
+      { id: 'email', kind: 'flying', x: 360, y: 124, width: 32, height: 22, phase: 0 },
+    ];
+    expect(() => internal.draw()).not.toThrow();
+
+    component.score.set(600);
+    internal.updateNightCycle(1.2);
+    expect(internal.nightMix).toBeCloseTo(0.5, 2);
+    internal.updateNightCycle(1.3);
+    expect(internal.nightMix).toBe(0);
+
+    component.score.set(350);
+    internal.updateNightCycle(2.4);
+    expect(internal.nightMix).toBe(1);
+    internal.startGame();
+    expect(internal.nightMix).toBe(0);
+  });
+
+  it('switches day and night instantly when prefers-reduced-motion is enabled', () => {
+    const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: () => ({
+        matches: true,
+        media: '(prefers-reduced-motion: reduce)',
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      const reducedFixture = TestBed.createComponent(RunnerGameComponent);
+      reducedFixture.detectChanges();
+      const reducedComponent = reducedFixture.componentInstance;
+      const internal = reducedComponent as unknown as {
+        nightMix: number;
+        updateNightCycle: (dt: number) => void;
+        draw: () => void;
+      };
+
+      expect(reducedComponent.reducedMotion).toBeTrue();
+      expect(internal.nightMix).toBe(0);
+
+      reducedComponent.score.set(300);
+      internal.updateNightCycle(0.016);
+      expect(internal.nightMix).toBe(1);
+      expect(() => internal.draw()).not.toThrow();
+
+      reducedComponent.score.set(600);
+      internal.updateNightCycle(0.016);
+      expect(internal.nightMix).toBe(0);
+      reducedFixture.destroy();
+    } finally {
+      if (matchMediaDescriptor) Object.defineProperty(window, 'matchMedia', matchMediaDescriptor);
+    }
+  });
+
+  it('preserves player standing and ducking hitboxes against ground and flying obstacles', () => {
+    const internal = component as unknown as {
+      playerY: number;
+      intersectsPlayer: (obstacle: {
+        id: 'college' | 'email';
+        kind: 'ground' | 'flying';
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        phase: number;
+      }) => boolean;
+    };
+
+    const groundObstacle = {
+      id: 'college' as const,
+      kind: 'ground' as const,
+      x: 60,
+      y: 154,
+      width: 42,
+      height: 38,
+      phase: 0,
+    };
+    const flyingObstacle = {
+      id: 'email' as const,
+      kind: 'flying' as const,
+      x: 60,
+      y: 112,
+      width: 42,
+      height: 24,
+      phase: 0,
+    };
+
+    internal.playerY = 0;
+    component.isDucking.set(false);
+    expect(internal.intersectsPlayer(groundObstacle)).toBeTrue();
+    expect(internal.intersectsPlayer(flyingObstacle)).toBeTrue();
+
+    internal.playerY = -56;
+    expect(internal.intersectsPlayer(groundObstacle)).toBeFalse();
+
+    internal.playerY = 0;
+    component.isDucking.set(true);
+    expect(internal.intersectsPlayer(flyingObstacle)).toBeFalse();
+  });
+  it('animates the game over fall for 900 ms then stops the frame loop', () => {
+    const internal = component as any;
+    spyOn(window, 'requestAnimationFrame').and.returnValue(41);
+    internal.endGame('bugs');
+    expect(internal.gameoverAge).toBe(0);
+    let timestamp = 1000;
+    for (let index = 0; index < 40; index++) {
+      internal.ambientTick(timestamp);
+      timestamp += 40;
+    }
+    expect(internal.gameoverAge).toBe(0.9);
+    expect(internal.frame).toBe(0);
+    expect(internal.pose.rot).toBeCloseTo(-1.35, 2);
+    expect(internal.dust.length).toBe(16);
+    expect(() => internal.draw()).not.toThrow();
+  });
+
+  it('lets a ducking player clear the raised flying band while standing still collides', () => {
+    const internal = component as any;
+    const flying = { id: 'meeting', kind: 'flying', x: 60, y: 110, width: 44, height: 26, phase: 0 };
+    internal.playerY = 0;
+    component.isDucking.set(false);
+    expect(internal.intersectsPlayer(flying)).toBeTrue();
+    component.isDucking.set(true);
+    expect(internal.intersectsPlayer(flying)).toBeFalse();
+  });
+  it('alternates the two crouched frames at running body scale with dust on each step', () => {
+    const internal = component as any;
+    const frame = (width: number, height: number) => {
+      const sheet = document.createElement('canvas');
+      Object.defineProperty(sheet, 'naturalWidth', { value: width });
+      Object.defineProperty(sheet, 'naturalHeight', { value: height });
+      return sheet;
+    };
+    internal.sprites.duck = frame(1265, 1434);
+    internal.sprites.duckB = frame(1079, 1442);
+    internal.spritesReady = true;
+    component.jump();
+    internal.playerY = 0;
+    internal.velocityY = 0;
+    component.isDucking.set(true);
+    internal.updateDuckTarget();
+    internal.duckAge = 0.3;
+    internal.stepCount = 0;
+    expect(internal.duckPose().key).toBe('duck');
+    internal.stepCount = 1;
+    expect(internal.duckPose().key).toBe('duckB');
+    const ctx = fixture.nativeElement.querySelector('canvas').getContext('2d');
+    const drawImage = spyOn(ctx, 'drawImage').and.callThrough();
+    internal.updatePose(0.016);
+    internal.drawPlayer(ctx);
+    const height = drawImage.calls.mostRecent().args[4] as number;
+    expect(height).toBeCloseTo((1442 * 68) / 1739, 1);
+    const firstStep = internal.stepCount;
+    internal.advanceStride(1);
+    expect(internal.stepCount).toBeGreaterThan(firstStep);
+    expect(internal.dust.some((particle: { active: boolean }) => particle.active)).toBeTrue();
+    internal.reducedMotion = true;
+    expect(internal.duckPose().key).toBe('duck');
   });
 });

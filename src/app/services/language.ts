@@ -9,7 +9,13 @@ export type RunnerObstacleId =
   | 'bugs'
   | 'dating'
   | 'email'
-  | 'meeting';
+  | 'meeting'
+  | 'merge'
+  | 'server'
+  | 'friday'
+  | 'legacy'
+  | 'bsod'
+  | 'nullptr';
 
 type RunnerGameCopy = {
   windowTitle: string;
@@ -21,8 +27,6 @@ type RunnerGameCopy = {
   scoreLabel: string;
   readyTitle: string;
   readyHint: string;
-  duckButton: string;
-  jumpButton: string;
   gameOverTitle: string;
   obstaclePrefix: string;
   newRecordBadge: string;
@@ -202,7 +206,7 @@ const translations: Record<LanguageCode, SiteCopy> = {
       runButton: 'Compilar / Rodar',
       runButtonTitle: 'Compilar e rodar',
       runnerGame: {
-        windowTitle: 'MICK RUN // ./vida',
+        windowTitle: 'MICK RUN',
         closeLabel: 'Fechar jogo',
         muteLabel: 'Silenciar som',
         unmuteLabel: 'Ativar som',
@@ -210,9 +214,7 @@ const translations: Record<LanguageCode, SiteCopy> = {
         bestLabel: 'RECORDE',
         scoreLabel: 'PONTOS',
         readyTitle: 'PRONTO PARA CORRER',
-        readyHint: '↑ / ESPAÇO: PULAR · ↓ / S: ABAIXAR · TOQUE OU DESLIZE',
-        duckButton: 'ABAIXAR',
-        jumpButton: 'PULAR',
+        readyHint: '↑ / ESPAÇO: PULAR · ↓ / S: ABAIXAR · DESLIZE ↑ / ↓',
         gameOverTitle: 'FIM DE JOGO',
         obstaclePrefix: 'OBSTÁCULO',
         newRecordBadge: 'NOVO RECORDE',
@@ -226,15 +228,21 @@ const translations: Record<LanguageCode, SiteCopy> = {
           bills: 'CONTAS',
           deadlines: 'PRAZOS',
           bugs: 'BUGS',
-          dating: 'NAMORO',
+          dating: 'DR',
           email: 'E-MAIL',
           meeting: 'REUNIÃO',
+          merge: 'MERGE CONFLICT',
+          server: 'ERRO 500',
+          friday: 'DEPLOY NA SEXTA',
+          legacy: 'CÓDIGO LEGADO',
+          bsod: 'TELA AZUL',
+          nullptr: 'NULL POINTER',
         },
       },
       characterAlt: 'Ilustração Mickeias',
       codeSample: String.raw`/*
   Historia_Mickeias.c
-  Um programa em C que representa a história de vida do desenvolvedor (Mickeias).
+  Um jogo em C que representa a história de vida do desenvolvedor (Mickeias).
 */
 
 #include <stdio.h>
@@ -800,7 +808,7 @@ int main(void) {
       runButton: 'Compile / Run',
       runButtonTitle: 'Compile and run',
       runnerGame: {
-        windowTitle: 'MICK RUN // ./life',
+        windowTitle: 'MICK RUN',
         closeLabel: 'Close game',
         muteLabel: 'Mute sound',
         unmuteLabel: 'Unmute sound',
@@ -808,9 +816,7 @@ int main(void) {
         bestLabel: 'BEST',
         scoreLabel: 'SCORE',
         readyTitle: 'READY TO RUN',
-        readyHint: '↑ / SPACE: JUMP · ↓ / S: DUCK · TAP OR SWIPE',
-        duckButton: 'DUCK',
-        jumpButton: 'JUMP',
+        readyHint: '↑ / SPACE: JUMP · ↓ / S: DUCK · SWIPE ↑ / ↓',
         gameOverTitle: 'GAME OVER',
         obstaclePrefix: 'OBSTACLE',
         newRecordBadge: 'NEW RECORD',
@@ -824,15 +830,21 @@ int main(void) {
           bills: 'BILLS',
           deadlines: 'DEADLINES',
           bugs: 'BUGS',
-          dating: 'DATING',
+          dating: 'DTR',
           email: 'EMAIL',
           meeting: 'MEETING',
+          merge: 'MERGE CONFLICT',
+          server: 'ERROR 500',
+          friday: 'FRIDAY DEPLOY',
+          legacy: 'LEGACY CODE',
+          bsod: 'BLUE SCREEN',
+          nullptr: 'NULL POINTER',
         },
       },
       characterAlt: 'Mickeias illustration',
       codeSample: String.raw`/*
   Life_Mickeias.c
-  A C program that represents the developer's life story (Mickeias).
+  A C game that represents the developer's life story (Mickeias).
 */
 
 #include <stdio.h>

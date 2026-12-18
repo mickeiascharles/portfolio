@@ -16,6 +16,7 @@ import { RunnerAudio } from './runner-audio';
 
 type GameState = 'ready' | 'running' | 'gameover';
 type ObstacleKind = 'ground' | 'flying';
+type GestureAction = 'none' | 'jump' | 'duck';
 type Obstacle = {
   id: RunnerObstacleId;
   kind: ObstacleKind;
@@ -25,16 +26,21 @@ type Obstacle = {
   height: number;
   phase: number;
 };
+type SpriteKey = 'open' | 'closed' | 'duck' | 'duckB' | 'idleB';
+type Pose = { key: SpriteKey; sx: number; sy: number; rot: number; dx: number; dy: number };
 type DustParticle = {
+  active: boolean;
   x: number;
   y: number;
   vx: number;
   vy: number;
-  size: number;
+  r0: number;
+  r1: number;
+  age: number;
   life: number;
-  maxLife: number;
-  variant?: 'run' | 'dark' | 'light';
+  light: boolean;
 };
+type BackdropLayer = [string, number, number, number, number, string, string];
 type MilestoneCallout = {
   value: number;
   life: number;
@@ -54,14 +60,137 @@ type CelebrationParticle = {
 };
 
 const WIDTH = 600;
+const MOBILE_VIEW_WIDTH = 420;
 const HEIGHT = 240;
 const GROUND = 192;
 const PLAYER_X = 72;
+const NECK_X = PLAYER_X + 15;
+const SWIPE_THRESHOLD = 16;
+const DAY_NIGHT_INTERVAL = 300;
+const NIGHT_TRANSITION = 2.4;
 const STORAGE_KEY = 'portfolio-runner-high-score';
-const RESTART_DEBOUNCE_MS = 280;
+const RESTART_DEBOUNCE_MS = 450;
 const CELEBRATION_DURATION = 2.3;
-const GROUND_OBSTACLES: RunnerObstacleId[] = ['college', 'bills', 'deadlines', 'bugs', 'dating'];
-const FLYING_OBSTACLES: RunnerObstacleId[] = ['email', 'meeting'];
+const GAMEOVER_ANIMATION = 0.9;
+const GAMEOVER_LIFT = 14;
+const DUST_POOL_SIZE = 16;
+const INK = '#1E1B22';
+const SPRITE_SCALE = 68 / 1739;
+const SPRITE_ANCHOR: Record<SpriteKey, number> = { open: 0.63, closed: 0.64, idleB: 0.6, duck: 0.7, duckB: 0.68 };
+const SPRITE_SOURCES: Record<SpriteKey, string> = {
+  open: 'assets/runner/perna-aberta.webp',
+  closed: 'assets/runner/perna-fechada.webp',
+  duck: 'assets/runner/agachado-a.webp',
+  duckB: 'assets/runner/agachado-b.webp',
+  idleB: 'assets/runner/idle-b.webp',
+};
+const STREET_TOP = GROUND - 6.24;
+const BACKDROP_LAYERS: BackdropLayer[] = [
+  ['skyline', 0.25, STREET_TOP - 62, 2020 / 3, 63, '', ''],
+  ['rua', 1, STREET_TOP, 674 / 3, 124 / 3, '#727270', '#4B4F58'],
+  ['subsolo', 1, STREET_TOP + 124 / 3, 1469 / 3, 142 / 3, '#7D7D74', '#5A5A57'],
+];
+const WORLD_BOTTOM = STREET_TOP + 266 / 3;
+const SKY_STOPS: Array<[number, string, string, string, string]> = [
+  [0, '#80CEFF', '#0E1331', '#A6DFFD', '#162550'],
+  [0.22, '#92D8FB', '#161944', '', ''],
+  [0.45, '#B9E6FE', '#162C5F', '#C4EAFE', '#183766'],
+  [0.7, '#D6F0FD', '#193F6C', '#D6F0FD', '#1F4772'],
+  [0.88, '#E4F5FD', '#26517C', '#E4F5FD', '#26517C'],
+  [1, '#EAF9FE', '#2A557F', '#EAF9FE', '#2A557F'],
+];
+const CLOUD_BODY = [-0.08, 0, 0.05, -0.1, 0.15, -0.28, 0.19, -0.5, 0.29, -0.6, 0.35, -0.46, 0.41, -0.86, 0.54, -1, 0.65, -0.84, 0.71, -0.58, 0.79, -0.7, 0.87, -0.4, 0.93, -0.14, 1.08, 0];
+const CLOUD_SHADE = [0.02, 0, 0.16, -0.16, 0.5, -0.12, 0.8, -0.2, 0.98, 0];
+const FAR_CLOUDS: Array<[number, number, number]> = [[40, 30, 40], [340, 22, 34], [640, 40, 46]];
+const NEAR_CLOUDS: Array<[number, number, number]> = [[130, 70, 70], [360, 92, 58], [560, 64, 78], [790, 86, 64]];
+const PORTRAIT_CLOUDS: Array<[number, number, number]> = [
+  [0.21, 0.13, 64], [0.71, 0.16, 36], [0.93, 0.18, 80], [0.5, 0.32, 72],
+  [0.09, 0.62, 50], [0.29, 0.68, 66], [0.62, 0.65, 50], [0.89, 0.66, 68],
+];
+const MOON_CRATERS: Array<[number, number, number, number]> = [
+  [-0.35, -0.3, 0.2, 0.15], [0.3, -0.45, 0.12, 0.1], [0.4, 0.2, 0.22, 0.17], [-0.2, 0.45, 0.14, 0.11], [-0.55, 0.15, 0.1, 0.13],
+];
+const OBSTACLE_FRAMES: Record<string, [number, number, number, number]> = {
+  college: [0, 0, 138, 126],
+  'college-borla': [140, 0, 30, 54],
+  bills: [172, 0, 102, 144],
+  deadlines: [276, 0, 102, 156],
+  bugs: [0, 158, 120, 84],
+  'bugs-patas-a': [122, 158, 102, 36],
+  'bugs-patas-b': [226, 158, 102, 36],
+  dating: [0, 244, 126, 120],
+  email: [128, 244, 96, 69],
+  'email-asa': [226, 244, 54, 57],
+  meeting: [282, 244, 114, 78],
+  'meeting-asa': [0, 366, 57, 51],
+  merge: [59, 366, 132, 114],
+  server: [193, 366, 102, 150],
+  friday: [297, 366, 120, 126],
+  'friday-fogo': [0, 518, 42, 54],
+  legacy: [44, 518, 114, 120],
+  bsod: [160, 518, 102, 78],
+  nullptr: [264, 518, 108, 72],
+  'null-cursor': [374, 518, 39, 51],
+};
+const OBSTACLE_POOLS: Record<ObstacleKind, RunnerObstacleId[][]> = {
+  ground: [['college', 'bills', 'deadlines', 'bugs', 'dating'], ['merge', 'server', 'friday', 'legacy']],
+  flying: [['email', 'meeting'], ['bsod', 'nullptr']],
+};
+const FLYER_PARTS: Partial<Record<RunnerObstacleId, [number, number, string, number, number, number, number, number]>> = {
+  email: [28, 19, 'email-asa', 13, 1, -14, -10, 0],
+  meeting: [34, 22, 'meeting-asa', 16, 4, -15, -8, 0],
+  bsod: [30, 22, 'email-asa', 14, 3, -14, -10, 0],
+  nullptr: [32, 20, 'meeting-asa', 9, 2, -15, -8, 6],
+};
+const CELEBRATION_COLORS = ['#E53935', '#FFD43B', '#2F9E44', '#228BE6', '#9C36B5', '#FF6B6B'];
+const OBSTACLE_SIZES: Record<RunnerObstacleId, [number, number, number, number]> = {
+  college: [42, 38, 34, 32],
+  bills: [30, 44, 24, 38],
+  deadlines: [30, 48, 22, 42],
+  bugs: [36, 30, 28, 24],
+  dating: [38, 36, 28, 30],
+  email: [42, 24, 0, 0],
+  meeting: [44, 26, 0, 0],
+  merge: [40, 34, 32, 28],
+  server: [30, 46, 24, 40],
+  friday: [36, 38, 28, 32],
+  legacy: [34, 36, 28, 30],
+  bsod: [42, 24, 0, 0],
+  nullptr: [44, 24, 0, 0],
+};
+const RECORD_ACCENTS:Array<[number, number, CelebrationShape, string, number, number]> = [
+  [0.15, -52, 'star', '#FFD43B', 0, 5.5],
+  [0.21, -16, 'diamond', '#E53935', 0, 6],
+  [0.12, 22, 'square', '#228BE6', 0.35, 5.5],
+  [0.24, -66, 'star', '#2F9E44', 0, 3.5],
+  [0.85, -52, 'star', '#FFD43B', 0, 5.5],
+  [0.79, -16, 'diamond', '#9C36B5', 0, 6],
+  [0.88, 22, 'square', '#FF6B6B', -0.35, 5.5],
+  [0.76, -66, 'star', '#2F9E44', 0, 3.5],
+];
+const UNLOCK_EVENTS =['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'] as const;
+
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const mod = (value: number, size: number) => ((value % size) + size) % size;
+const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
+const easeInQuad = (t: number) => t * t;
+const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+const easeOutBack = (t: number) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+const pingPong = (time: number, period: number) => 0.5 - 0.5 * Math.cos((2 * Math.PI * time) / period);
+const traceStar = (ctx: CanvasRenderingContext2D, x: number, y: number, outer: number, inner: number, points: number) => {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const a = (Math.PI * i) / points - Math.PI / 2;
+    const r = i % 2 ? inner : outer;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+};
+const stillPose = (key: SpriteKey): Pose => ({ key, sx: 1, sy: 1, rot: 0, dx: 0, dy: 0 });
+const cellHash = (x: number, y: number) =>
+  (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(y), 19349663)) >>> 0;
 
 @Component({
   selector: 'app-runner-game',
@@ -76,6 +205,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   readonly closed = output<void>();
   readonly language = inject(LanguageService);
+  private readonly audio = inject(RunnerAudio);
   readonly copy = computed(() => this.language.text().home.runnerGame);
   readonly gameState = signal<GameState>('ready');
   readonly isDucking = signal(false);
@@ -88,13 +218,17 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   private frame = 0;
+  private viewWidth = WIDTH;
   private logicalHeight = HEIGHT;
   private worldOffsetY = 0;
+  private nightMix = 0;
+  private nightTarget = 0;
+  private mixV = 0;
   private resizeObserver?: ResizeObserver;
-  private readonly audio = new RunnerAudio();
   private lastTimestamp = 0;
   private elapsed = 0;
-  private runPhase = 0;
+  private clock = 0;
+  private idleTime = 0;
   private speed = 265;
   private distance = 0;
   private playerY = 0;
@@ -107,23 +241,54 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private spawnCount = 0;
   private consecutiveFlying = 0;
   private nextKind: ObstacleKind | undefined;
-  private lastDustStep = -1;
-  private dust: DustParticle[] = [];
+  private stepPhase = 0;
+  private stepCount = 0;
+  private runAmplitude = 3.2;
+  private jumpAge = Number.POSITIVE_INFINITY;
+  private landAge = Number.POSITIVE_INFINITY;
+  private duckTarget = false;
+  private duckAge = Number.POSITIVE_INFINITY;
+  private gameoverAge = 0;
+  private pose: Pose = stillPose('idleB');
+  private readonly dust: DustParticle[] = Array.from({ length: DUST_POOL_SIZE }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r0: 0,
+    r1: 0,
+    age: 0,
+    life: 1,
+    light: false,
+  }));
+  private dustCursor = 0;
   private callout: MilestoneCallout | undefined;
   private celebrationFrame = 0;
   private celebrationParticles: CelebrationParticle[] = [];
   private celebrationElapsed = 0;
   private celebrationLastTime = 0;
+  private pointerStartX = 0;
   private pointerStartY = 0;
   private activePointerId: number | undefined;
-  private swipeDucked = false;
+  private gestureAction: GestureAction = 'none';
+  private readonly sprites: Partial<Record<SpriteKey, HTMLImageElement>> = {};
+  private spritesReady = false;
+  private readonly backdrop: Record<string, HTMLImageElement> = {};
+  private readonly celestial = new Map<string, HTMLCanvasElement>();
+  private readonly tagWidths = new Map<string, number>();
+  private skyGradient?: CanvasGradient;
+  private skyGradientKey = '';
+  private readonly colorCache = new Map<string, string>();
   private readonly onKeyDown = (event: KeyboardEvent) => this.handleKey(event);
   private readonly onKeyUp = (event: KeyboardEvent) => this.handleKeyUp(event);
   private readonly onWindowBlur = () => this.resetTouchAndDuck();
   private readonly onResize = () => this.syncCanvasSize();
   private readonly onVisibilityChange = () => {
     if (document.hidden) this.audio.stopMusic();
-    else if (this.gameState() === 'running' && !this.isMuted()) this.audio.startMusic(() => this.speed);
+    else if (this.gameState() === 'running' && !this.isMuted()) {
+      this.audio.startMusic(() => this.speed);
+    }
   };
   private readonly onAudioUnlock = () => {
     if (this.isMuted()) return;
@@ -143,6 +308,31 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     this.syncCanvasSize();
+    for (const name of [...BACKDROP_LAYERS.map((layer) => layer[0]), 'obstaculos']) {
+      for (const phase of ['dia', 'noite']) {
+        const img = new Image();
+        img.onload = () =>
+          img.decode().then(() => {
+            this.backdrop[`${name}-${phase}`] = img;
+            if (this.gameState() !== 'running') this.draw();
+          }, () => undefined);
+        img.src = `assets/runner/${name === 'obstaculos' ? '' : 'bg-'}${name}-${phase}.webp`;
+      }
+    }
+    const keys = Object.keys(SPRITE_SOURCES) as SpriteKey[];
+    let loaded = 0;
+    for (const key of keys) {
+      const img = new Image();
+      img.onload = () => {
+        this.sprites[key] = img;
+        loaded += 1;
+        if (loaded === keys.length) {
+          this.spritesReady = true;
+          if (this.gameState() !== 'running') this.draw();
+        }
+      };
+      img.src = SPRITE_SOURCES[key];
+    }
     if (typeof ResizeObserver !== 'undefined' && this.stage?.nativeElement) {
       this.resizeObserver = new ResizeObserver(() => this.syncCanvasSize());
       this.resizeObserver.observe(this.stage.nativeElement);
@@ -152,14 +342,15 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     window.addEventListener('blur', this.onWindowBlur);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
-    window.addEventListener('click', this.onAudioUnlock, { passive: true });
-    window.addEventListener('touchstart', this.onAudioUnlock, { passive: true });
-    window.addEventListener('touchend', this.onAudioUnlock, { passive: true });
+    for (const eventName of UNLOCK_EVENTS) {
+      window.addEventListener(eventName, this.onAudioUnlock, { capture: true, passive: true });
+    }
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.focusFrame = requestAnimationFrame(() => {
       this.focusFrame = 0;
       this.gameWindow?.nativeElement.focus();
     });
+    this.startAmbient();
   }
 
   ngOnDestroy() {
@@ -179,6 +370,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     }
     if (this.gameState() === 'running' && this.playerY === 0) {
       this.velocityY = -390;
+      this.beginJumpAnimation();
       this.audio.playJump();
     }
     if (this.gameState() === 'gameover') this.restart();
@@ -191,52 +383,50 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.jump();
       return;
     }
+    this.pointerStartX = event.clientX;
     this.pointerStartY = event.clientY;
     this.activePointerId = event.pointerId;
-    this.swipeDucked = false;
+    this.gestureAction = 'none';
     try {
       (event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId);
     } catch {}
   }
 
   onCanvasPointerMove(event: PointerEvent) {
-    if (this.activePointerId !== event.pointerId || this.swipeDucked) return;
-    if (event.clientY - this.pointerStartY >= 20) {
-      this.startDuck();
-      this.swipeDucked = true;
+    if (this.activePointerId !== event.pointerId || this.gameState() !== 'running') return;
+    const deltaX = event.clientX - this.pointerStartX;
+    const deltaY = event.clientY - this.pointerStartY;
+    if (Math.abs(deltaY) < SWIPE_THRESHOLD || Math.abs(deltaY) < Math.abs(deltaX)) return;
+    if (deltaY <= -SWIPE_THRESHOLD) {
+      if (this.gestureAction !== 'jump') {
+        this.jump();
+        this.gestureAction = 'jump';
+      }
+      this.pointerStartX = event.clientX;
+      this.pointerStartY = event.clientY;
+    } else if (deltaY >= SWIPE_THRESHOLD) {
+      if (this.gestureAction !== 'duck') {
+        this.startDuck();
+        this.gestureAction = 'duck';
+      }
+      this.pointerStartX = event.clientX;
+      this.pointerStartY = event.clientY;
     }
   }
 
   onCanvasPointerUp(event: PointerEvent) {
     if (this.activePointerId !== event.pointerId) return;
-    const wasDuck = this.swipeDucked;
+    const action = this.gestureAction;
     this.activePointerId = undefined;
-    this.swipeDucked = false;
-    if (wasDuck) this.stopDuck();
-    else if (this.gameState() === 'running') this.jump();
+    this.gestureAction = 'none';
+    if (action === 'duck') this.stopDuck();
+    else if (action === 'none' && this.gameState() === 'running') this.jump();
   }
 
   onCanvasPointerCancel(event: PointerEvent) {
     if (this.activePointerId !== event.pointerId) return;
     this.activePointerId = undefined;
-    this.swipeDucked = false;
-    this.stopDuck();
-  }
-
-  onJumpPointer(event: PointerEvent) {
-    event.preventDefault();
-    if (!this.isMuted()) this.audio.unlock();
-    this.jump();
-  }
-
-  onDuckStart(event: PointerEvent) {
-    event.preventDefault();
-    if (!this.isMuted()) this.audio.unlock();
-    this.startDuck();
-  }
-
-  onDuckEnd(event: PointerEvent) {
-    event.preventDefault();
+    this.gestureAction = 'none';
     this.stopDuck();
   }
 
@@ -250,12 +440,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   toggleMute() {
     const muted = !this.isMuted();
+    if (muted) this.audio.playClick();
     this.isMuted.set(muted);
     this.audio.setMuted(muted);
     if (muted) this.audio.stopMusic();
     else {
       this.audio.unlock();
-      if (this.gameState() === 'running' && !document.hidden) this.audio.startMusic(() => this.speed);
+      this.audio.playClick();
+      if (this.gameState() === 'running' && !document.hidden) {
+        this.audio.startMusic(() => this.speed);
+      }
     }
     this.gameWindow?.nativeElement.focus();
   }
@@ -271,6 +465,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ) {
       return;
     }
+    this.audio.playClick();
     this.startGame();
   }
 
@@ -314,28 +509,70 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const cssWidth = bounds.width > 0 ? bounds.width : WIDTH;
     if (window.innerWidth > 540) {
       const cssHeight = Math.round((cssWidth * HEIGHT) / WIDTH);
+      this.viewWidth = WIDTH;
       this.logicalHeight = HEIGHT;
       this.worldOffsetY = 0;
       canvas.width = Math.max(1, Math.round(cssWidth * dpr));
       canvas.height = Math.max(1, Math.round(cssHeight * dpr));
-      const scale = canvas.width / WIDTH;
+      const scale = canvas.width / this.viewWidth;
       context.setTransform(scale, 0, 0, scale, 0, 0);
     } else {
       const cssHeight = bounds.height > 0 ? bounds.height : HEIGHT;
-      this.logicalHeight = Math.max(HEIGHT, Math.round((WIDTH * cssHeight) / cssWidth));
-      this.worldOffsetY = Math.round(Math.max(0, this.logicalHeight - HEIGHT) * 0.82);
+      this.viewWidth = MOBILE_VIEW_WIDTH;
+      this.logicalHeight = Math.max(HEIGHT, Math.round((this.viewWidth * cssHeight) / cssWidth));
+      this.worldOffsetY = Math.max(0, Math.ceil(this.logicalHeight - WORLD_BOTTOM));
       canvas.width = Math.max(1, Math.round(cssWidth * dpr));
       canvas.height = Math.max(1, Math.round(cssHeight * dpr));
-      const scale = canvas.width / WIDTH;
+      const scale = canvas.width / this.viewWidth;
       context.setTransform(scale, 0, 0, scale, 0, 0);
     }
+    this.celestial.clear();
+    this.skyGradient = undefined;
     this.draw();
   }
 
   private resetTouchAndDuck() {
     this.activePointerId = undefined;
-    this.swipeDucked = false;
+    this.gestureAction = 'none';
     this.stopDuck();
+  }
+
+  private updateNightCycle(dt: number) {
+    const target = Math.floor(this.score() / DAY_NIGHT_INTERVAL) % 2 === 1 ? 1 : 0;
+    if (target !== this.nightTarget) {
+      this.nightTarget = target;
+      this.audio.playNight(target === 1);
+    }
+    if (this.reducedMotion) {
+      this.nightMix = target;
+      return;
+    }
+    const step = dt / NIGHT_TRANSITION;
+    if (this.nightMix < target) this.nightMix = Math.min(target, this.nightMix + step);
+    else if (this.nightMix > target) this.nightMix = Math.max(target, this.nightMix - step);
+  }
+
+  private lerpColor(dayHex: string, nightHex: string, mix: number) {
+    if (mix <= 0) return dayHex;
+    if (mix >= 1) return nightHex;
+    const step = Math.round(mix * 100);
+    const key = `${dayHex}${nightHex}${step}`;
+    const cached = this.colorCache.get(key);
+    if (cached) return cached;
+    const t = step / 100;
+    const d = parseInt(dayHex.slice(1), 16);
+    const n = parseInt(nightHex.slice(1), 16);
+    const r = Math.round(((d >> 16) & 255) + (((n >> 16) & 255) - ((d >> 16) & 255)) * t);
+    const g = Math.round(((d >> 8) & 255) + (((n >> 8) & 255) - ((d >> 8) & 255)) * t);
+    const b = Math.round((d & 255) + ((n & 255) - (d & 255)) * t);
+    const color = `rgb(${r}, ${g}, ${b})`;
+    if (this.colorCache.size > 512) this.colorCache.clear();
+    this.colorCache.set(key, color);
+    return color;
+  }
+
+  private scroll(factor: number) {
+    return this.reducedMotion ? 0 : this.distance * factor;
   }
 
   private startGame() {
@@ -344,21 +581,28 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.isDucking.set(false);
     this.isNewRecord.set(false);
     this.score.set(0);
+    this.nightMix = 0;
+    this.nightTarget = 0;
     this.elapsed = 0;
-    this.runPhase = 0;
     this.speed = 265;
     this.distance = 0;
     this.playerY = 0;
     this.previousPlayerY = 0;
     this.velocityY = -390;
+    this.stepPhase = 0;
+    this.stepCount = 0;
+    this.landAge = Number.POSITIVE_INFINITY;
+    this.duckTarget = false;
+    this.duckAge = Number.POSITIVE_INFINITY;
+    this.gameoverAge = 0;
+    for (const particle of this.dust) particle.active = false;
+    this.beginJumpAnimation();
     this.audio.playJump();
     this.obstacles = [];
     this.lastObstacle = undefined;
     this.spawnCount = 0;
     this.consecutiveFlying = 0;
     this.nextKind = undefined;
-    this.lastDustStep = -1;
-    this.dust = [];
     this.callout = undefined;
     this.resetTouchAndDuck();
     this.liveMessage.set(this.copy().liveStarted);
@@ -368,11 +612,24 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.frame = requestAnimationFrame((time) => this.tick(time));
   }
 
+  private beginJumpAnimation() {
+    this.jumpAge = 0;
+    const vx = [-60, -95, -130];
+    const vy = [-18, -26, -12];
+    for (let index = 0; index < 3; index++) {
+      this.emitDust(PLAYER_X - 4, GROUND - 1, vx[index], vy[index], 2.5, 4.8, 0.34);
+    }
+  }
+
   private tick(timestamp: number) {
     if (this.gameState() !== 'running') return;
     const dt = Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05);
     this.lastTimestamp = timestamp;
     this.elapsed += dt;
+    this.clock += dt;
+    this.jumpAge += dt;
+    this.landAge += dt;
+    this.duckAge += dt;
     this.speed = Math.min(520, 265 + this.elapsed * 7);
     const points = Math.min(99999, Math.floor(this.elapsed * (12 + (this.speed - 265) / 70)));
     const previousScore = this.score();
@@ -383,6 +640,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         this.audio.playMilestone();
       }
     }
+    this.updateNightCycle(dt);
     this.distance += this.speed * dt;
     this.previousPlayerY = this.playerY;
     this.playerY += this.velocityY * dt;
@@ -391,20 +649,75 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.playerY = 0;
       this.velocityY = 0;
     }
-    if (this.previousPlayerY < 0 && this.playerY === 0) this.emitLandingDust();
-    if (this.playerY === 0 && this.isDucking()) this.velocityY = 0;
-    if (this.playerY === 0) {
-      this.runPhase += dt * (this.reducedMotion ? 6 : this.speed / 25);
-      if (!this.reducedMotion && Math.floor(this.runPhase / Math.PI) !== this.lastDustStep) {
-        this.lastDustStep = Math.floor(this.runPhase / Math.PI);
-        if (!this.isDucking()) this.emitDust(PLAYER_X - 6, GROUND - 2, -this.speed * 0.35, -18, 2.5, 0.26);
-      }
+    if (this.previousPlayerY < 0 && this.playerY === 0) {
+      this.landAge = 0;
+      this.stepPhase = 0;
+      this.audio.playLand();
+      this.emitBurst(PLAYER_X + 2, 6, 0.42);
     }
+    if (this.playerY === 0 && this.isDucking()) this.velocityY = 0;
+    if (this.playerY === 0) this.advanceStride(dt);
+    this.updateDuckTarget();
     this.updateEffects(dt);
+    this.updatePose(dt);
     this.moveObstacles(dt);
     if (this.gameState() !== 'running') return;
     this.draw();
     this.frame = requestAnimationFrame((next) => this.tick(next));
+  }
+
+  private advanceStride(dt: number) {
+    const ducking = this.isDucking();
+    const stepsPerSecond = this.reducedMotion
+      ? 3
+      : Math.min(4.4, Math.max(2.9, 2.9 + (this.speed - 265) * 0.006)) * (ducking ? 1.2 : 1);
+    this.stepPhase += dt * stepsPerSecond;
+    while (this.stepPhase >= 1) {
+      this.stepPhase -= 1;
+      this.stepCount += 1;
+      this.audio.playStep(ducking);
+      if (!ducking) this.emitDust(PLAYER_X - 8, GROUND - 1, -this.speed * 0.3, -14, 2.2, 4.2, 0.32);
+      else this.emitDust(PLAYER_X + (this.stepCount % 2 ? -14 : 8), GROUND - 1, -this.speed * 0.4, -6, 1.8, 3.2, 0.26);
+    }
+  }
+
+  private updateDuckTarget() {
+    const want = this.gameState() === 'running' && this.isDucking() && this.playerY === 0;
+    if (want === this.duckTarget) return;
+    this.duckTarget = want;
+    this.duckAge = this.reducedMotion ? Number.POSITIVE_INFINITY : 0;
+  }
+
+  private startAmbient() {
+    if (this.reducedMotion || this.gameState() === 'running') return;
+    cancelAnimationFrame(this.frame);
+    this.lastTimestamp = 0;
+    this.frame = requestAnimationFrame((time) => this.ambientTick(time));
+  }
+
+  private ambientTick(timestamp: number) {
+    this.frame = 0;
+    const state = this.gameState();
+    if (state === 'running') return;
+    const dt = Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05);
+    this.lastTimestamp = timestamp;
+    if (state === 'ready') {
+      this.clock += dt;
+      this.idleTime += dt;
+      this.updatePose(dt);
+      this.draw();
+      this.frame = requestAnimationFrame((next) => this.ambientTick(next));
+      return;
+    }
+    const before = this.gameoverAge;
+    this.gameoverAge = Math.min(GAMEOVER_ANIMATION, this.gameoverAge + dt);
+    if (before < 0.52 && this.gameoverAge >= 0.52) this.emitBurst(NECK_X - 44, 6.5, 0.45);
+    this.updateEffects(dt);
+    this.updatePose(dt);
+    this.draw();
+    if (this.gameoverAge < GAMEOVER_ANIMATION) {
+      this.frame = requestAnimationFrame((next) => this.ambientTick(next));
+    }
   }
 
   private moveObstacles(dt: number) {
@@ -419,7 +732,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
         last.kind !== this.nextKind
           ? Math.max(280, this.speed * 1.12)
           : Math.max(230, this.speed * 0.95);
-      if (last.x < WIDTH - gap) {
+      if (last.x < this.viewWidth - gap) {
         this.spawnObstacle(this.nextKind);
         this.nextKind = undefined;
       }
@@ -439,35 +752,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   }
 
   private spawnObstacle(kind: ObstacleKind) {
-    const pool = kind === 'ground' ? GROUND_OBSTACLES : FLYING_OBSTACLES;
+    const pool = OBSTACLE_POOLS[kind][Math.random() < 0.5 ? 0 : 1];
     const choices = pool.filter((id) => id !== this.lastObstacle);
     const id = choices[Math.floor(Math.random() * choices.length)];
-    const widths: Record<RunnerObstacleId, number> = {
-      college: 42,
-      bills: 30,
-      deadlines: 30,
-      bugs: 36,
-      dating: 38,
-      email: 42,
-      meeting: 44,
-    };
-    const heights: Record<RunnerObstacleId, number> = {
-      college: 38,
-      bills: 44,
-      deadlines: 48,
-      bugs: 30,
-      dating: 36,
-      email: 24,
-      meeting: 26,
-    };
-    const width = widths[id];
-    const height = heights[id];
+    const [width, height] = OBSTACLE_SIZES[id];
     const flying = kind === 'flying';
     this.obstacles.push({
       id,
       kind,
-      x: WIDTH + 20,
-      y: flying ? (id === 'email' ? 132 : 130) : GROUND - height,
+      x: this.viewWidth + 24,
+      y: flying ? (id === 'email' ? 112 : 110) : GROUND - height,
       width,
       height,
       phase: Math.random() * Math.PI * 2,
@@ -479,36 +773,35 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   private intersectsPlayer(obstacle: Obstacle) {
     const ducking = this.isDucking() && this.playerY === 0;
-    const playerLeft = PLAYER_X - (ducking ? 11 : 10);
-    const playerRight = PLAYER_X + (ducking ? 14 : 10);
-    const playerTop = (ducking ? GROUND - 26 : GROUND - 46) + this.playerY;
+    const playerLeft = PLAYER_X - (ducking ? 14 : 10);
+    const playerRight = PLAYER_X + (ducking ? 16 : 10);
+    const playerTop = (ducking ? GROUND - 38 : GROUND - 46) + this.playerY;
     const playerBottom = GROUND + this.playerY;
     if (obstacle.kind === 'flying') {
-      const left = obstacle.x + 5;
-      const right = obstacle.x + obstacle.width - 5;
-      return playerRight > left && playerLeft < right && playerBottom > 134 && playerTop < 155;
+      const headTop = (ducking ? GROUND - 52 : GROUND - 64) + this.playerY;
+      return (
+        PLAYER_X + 24 > obstacle.x + 5 &&
+        playerLeft < obstacle.x + obstacle.width - 5 &&
+        playerBottom > obstacle.y + 4 &&
+        headTop < obstacle.y + 23
+      );
     }
-    const dimensions: Record<string, { width: number; height: number }> = {
-      college: { width: 34, height: 32 },
-      bills: { width: 24, height: 38 },
-      deadlines: { width: 22, height: 42 },
-      bugs: { width: 28, height: 24 },
-      dating: { width: 28, height: 30 },
-    };
-    const hitbox = dimensions[obstacle.id];
+    const [, , hitWidth, hitHeight] = OBSTACLE_SIZES[obstacle.id];
     return (
-      playerRight > obstacle.x + (obstacle.width - hitbox.width) / 2 &&
-      playerLeft < obstacle.x + (obstacle.width + hitbox.width) / 2 &&
-      playerBottom > obstacle.y + obstacle.height - hitbox.height &&
+      playerRight > obstacle.x + (obstacle.width - hitWidth) / 2 &&
+      playerLeft < obstacle.x + (obstacle.width + hitWidth) / 2 &&
+      playerBottom > obstacle.y + obstacle.height - hitHeight &&
       playerTop < obstacle.y + obstacle.height
     );
   }
 
   private endGame(id: RunnerObstacleId) {
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.resetTouchAndDuck();
     this.gameState.set('gameover');
     this.lastCollision = performance.now();
+    this.gameoverAge = this.reducedMotion ? GAMEOVER_ANIMATION : 0;
     this.obstacleHit.set(id);
     this.isNewRecord.set(this.score() > this.best());
     if (this.isNewRecord()) {
@@ -521,13 +814,15 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     } else {
       this.audio.playGameOver();
     }
-    this.audio.stopMusic();
+    this.audio.stopMusic(true);
     const copy = this.copy();
     const announcement = `${copy.liveGameOverPrefix} ${this.score()}. ${copy.liveBestPrefix} ${this.best()}.`;
     this.liveMessage.set(
       this.isNewRecord() ? `${announcement} ${copy.liveNewRecord}` : announcement,
     );
+    this.updatePose(0);
     this.draw();
+    this.startAmbient();
   }
 
   private readBest() {
@@ -542,6 +837,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.stopCelebration();
     this.resetTouchAndDuck();
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     cancelAnimationFrame(this.focusFrame);
     this.focusFrame = 0;
     window.removeEventListener('keydown', this.onKeyDown);
@@ -549,417 +845,469 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('orientationchange', this.onResize);
-    window.removeEventListener('click', this.onAudioUnlock);
-    window.removeEventListener('touchstart', this.onAudioUnlock);
-    window.removeEventListener('touchend', this.onAudioUnlock);
+    for (const eventName of UNLOCK_EVENTS) {
+      window.removeEventListener(eventName, this.onAudioUnlock, true);
+    }
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
-    this.audio.dispose();
+    this.audio.pauseSession();
+  }
+
+  private updatePose(dt: number) {
+    const target = this.targetPose();
+    const smooth =
+      !this.reducedMotion && this.gameState() === 'running' && this.playerY < 0 && dt > 0;
+    const k = smooth ? 1 - Math.exp(-dt / 0.045) : 1;
+    this.pose.key = target.key;
+    this.pose.dx = target.dx;
+    this.pose.dy = target.dy;
+    this.pose.sx += (target.sx - this.pose.sx) * k;
+    this.pose.sy += (target.sy - this.pose.sy) * k;
+    this.pose.rot += (target.rot - this.pose.rot) * k;
+  }
+
+  private targetPose(): Pose {
+    const state = this.gameState();
+    if (state === 'gameover') return this.gameoverPose();
+    if (state === 'ready') return this.idlePose();
+    if (this.playerY < 0) return this.airPose();
+    const run = this.runPose();
+    if (this.reducedMotion) return this.duckTarget ? this.duckPose() : run;
+    if (this.duckTarget) {
+      if (this.duckAge < 0.045) {
+        const e = easeInQuad(this.duckAge / 0.045);
+        return { ...run, sy: lerp(1, 0.8, e), sx: lerp(1, 1.08, e), dy: 0 };
+      }
+      const duck = this.duckPose();
+      if (this.duckAge < 0.1) {
+        const e = easeOutBack((this.duckAge - 0.045) / 0.055);
+        return { ...duck, sy: duck.sy * lerp(1.1, 1, e) };
+      }
+      return duck;
+    }
+    if (this.duckAge < 0.05) {
+      const e = easeInQuad(this.duckAge / 0.05);
+      const duck = this.duckPose();
+      return { ...duck, sy: lerp(1, 1.14, e), sx: lerp(1, 0.94, e) };
+    }
+    if (this.duckAge < 0.12) {
+      const e = easeOutBack((this.duckAge - 0.05) / 0.07);
+      return { ...run, sy: run.sy * lerp(0.9, 1, e) };
+    }
+    if (this.landAge < 0.14) {
+      const e = easeOutBack(this.landAge / 0.14);
+      return { key: run.key, sy: lerp(0.84, 1, e), sx: lerp(1.12, 1, e), rot: lerp(0.1, run.rot, e), dx: 0, dy: 0 };
+    }
+    return run;
+  }
+
+  private runPose(): Pose {
+    const key: SpriteKey = this.stepCount % 2 === 0 ? 'open' : 'closed';
+    if (this.reducedMotion) return stillPose(key);
+    const speedT = clamp01((this.speed - 265) / 255);
+    const p = this.stepPhase;
+    this.runAmplitude = lerp(3.2, 2.4, speedT);
+    let sy = 1;
+    let sx = 1;
+    if (p < 0.12) {
+      sy = 0.955;
+      sx = 1.035;
+    } else if (p < 0.5) {
+      const e = easeInOutSine((p - 0.12) / 0.38);
+      sy = lerp(0.955, 1.025, e);
+      sx = lerp(1.035, 0.985, e);
+    } else if (p < 0.8) {
+      const e = easeInOutSine((p - 0.5) / 0.3);
+      sy = lerp(1.025, 1, e);
+      sx = lerp(0.985, 1, e);
+    }
+    return {
+      key,
+      sx,
+      sy,
+      rot: lerp(0.055, 0.1, speedT) + 0.012 * Math.sin(2 * Math.PI * p),
+      dx: 0.8 * Math.sin(2 * Math.PI * p),
+      dy: p < 0.12 ? 0 : -this.runAmplitude * Math.sin((Math.PI * (p - 0.12)) / 0.88),
+    };
+  }
+
+  private duckPose(): Pose {
+    if (this.reducedMotion || this.duckAge < 0.1) return stillPose('duck');
+    return { ...stillPose(this.stepCount % 2 ? 'duckB' : 'duck'), dy: -0.8 * Math.sin(Math.PI * this.stepPhase) };
+  }
+
+  private airPose(): Pose {
+    if (this.reducedMotion) return stillPose('idleB');
+    const v = this.velocityY;
+    if (this.isDucking()) return { key: 'idleB', sx: 0.9, sy: 1.12, rot: 0.02, dx: 0, dy: 0 };
+    if (this.jumpAge < 0.09) {
+      const e = easeOutBack(this.jumpAge / 0.09);
+      return { key: 'closed', sx: lerp(1.1, 0.95, e), sy: lerp(0.86, 1.08, e), rot: 0.04 * e, dx: 0, dy: 0 };
+    }
+    if (v < -120) return { key: 'idleB', sx: 0.95, sy: 1.07, rot: 0.04, dx: 0, dy: 0 };
+    if (v <= 120) {
+      const k = (v + 120) / 240;
+      return { key: 'idleB', sx: 1, sy: 1, rot: lerp(0.04, 0.08, k), dx: 0, dy: 0 };
+    }
+    return { key: 'open', sx: 0.98, sy: 1.03, rot: 0.1, dx: 0, dy: 0 };
+  }
+
+  private idlePose(): Pose {
+    if (this.reducedMotion) return stillPose('idleB');
+    const breath = easeInOutSine(pingPong(this.idleTime, 2.4));
+    let sy = 1 + 0.018 * breath;
+    const bounce = this.idleTime % 3.6;
+    if (this.idleTime > 1 && bounce < 0.22) sy *= lerp(0.96, 1, easeOutBack(bounce / 0.22));
+    return { key: 'idleB', sx: 1 - 0.008 * breath, sy, rot: 0, dx: 0, dy: -0.6 * breath };
+  }
+
+  private gameoverPose(): Pose {
+    if (this.reducedMotion) return { key: 'closed', sx: 1, sy: 1, rot: -0.32, dx: 0, dy: 0 };
+    const g = this.gameoverAge;
+    if (g < 0.09) return { key: 'closed', sx: 1.12, sy: 0.9, rot: 0, dx: 0, dy: 0 };
+    if (g < 0.52) {
+      const u = (g - 0.09) / 0.43;
+      const e = easeInOutSine(u);
+      return {
+        key: 'idleB',
+        sx: 1,
+        sy: 1,
+        rot: -1.35 * e,
+        dx: -14 * easeOutQuad(u),
+        dy: -16 * Math.sin(Math.PI * u) - GAMEOVER_LIFT * e,
+      };
+    }
+    const e = easeOutBack(clamp01((g - 0.52) / 0.14));
+    return { key: 'idleB', sx: lerp(0.86, 1, e), sy: lerp(1.1, 1, e), rot: -1.35, dx: -14, dy: -GAMEOVER_LIFT };
   }
 
   private draw() {
     const canvas = this.canvas?.nativeElement;
     const ctx = canvas?.getContext('2d');
-    if (!ctx) return;
+    if (!canvas || !ctx) return;
 
-    const groundY = this.worldOffsetY + GROUND;
-    ctx.clearRect(0, 0, WIDTH, this.logicalHeight);
-    ctx.fillStyle = '#f6f6f6';
-    ctx.fillRect(0, 0, WIDTH, this.logicalHeight);
-    this.drawGrid(ctx, groundY);
-    if (this.worldOffsetY >= 120) this.drawPortraitSky(ctx);
-    this.drawEditorialSun(ctx);
-    this.drawAmbientBirds(ctx);
+    this.mixV = this.reducedMotion ? this.nightMix : easeInOutSine(this.nightMix);
+    const mix = this.mixV;
+    const streetY = this.worldOffsetY + STREET_TOP;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.clearRect(0, 0, this.viewWidth, this.logicalHeight);
+    this.drawSky(ctx, streetY, mix);
+    if (mix > 0.01) this.drawStars(ctx, streetY, mix);
+    this.drawCelestialBody(ctx, streetY, mix);
+    if (this.viewWidth < WIDTH) this.drawClouds(ctx, streetY, mix, true);
     ctx.save();
     ctx.translate(0, this.worldOffsetY);
-    this.drawCloudLayer(
-      ctx,
-      0.14,
-      680,
-      [60, 290, 510],
-      [32, 46, 28],
-      46,
-      14,
-      6,
-      9,
-      'rgba(0, 0, 0, 0.12)',
-      1,
-      false,
-    );
-    this.drawSkyline(ctx);
-    this.drawCloudLayer(
-      ctx,
-      0.24,
-      720,
-      [150, 410, 620],
-      [62, 54, 72],
-      58,
-      17,
-      7.5,
-      11.5,
-      'rgba(0, 0, 0, 0.18)',
-      1.5,
-      true,
-    );
+    if (this.viewWidth >= WIDTH) {
+      this.drawClouds(ctx, streetY, mix, false);
+      this.drawClouds(ctx, streetY, mix, true);
+    }
+    BACKDROP_LAYERS.forEach((layer) => this.drawBand(ctx, layer, mix));
     this.drawSpeedLines(ctx);
-    this.drawGround(ctx);
-    this.drawContactShadows(ctx);
-    this.obstacles.forEach((obstacle) => this.drawObstacle(ctx, obstacle));
-    this.drawDust(ctx);
+    this.drawContactShadows(ctx, mix);
+    this.obstacles.forEach((obstacle) => this.drawObstacle(ctx, obstacle, mix));
+    this.drawDust(ctx, mix);
     this.drawPlayer(ctx);
     this.drawCallout(ctx);
     ctx.restore();
-    this.drawSubsoil(ctx);
     this.drawCelebration(ctx);
-  }
-
-  private drawGrid(ctx: CanvasRenderingContext2D, groundY: number) {
-    const shift = this.reducedMotion ? 0 : (this.distance * 0.12) % 24;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.038)';
-    ctx.lineWidth = 1;
-    for (let x = -shift; x < WIDTH; x += 24) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, groundY);
-      ctx.stroke();
-    }
-    for (let y = groundY % 24; y <= groundY; y += 24) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(WIDTH, y);
-      ctx.stroke();
-    }
-  }
-
-  private drawPortraitSky(ctx: CanvasRenderingContext2D) {
-    this.drawCloudLayer(ctx, 0.06, 700, [110, 390], [this.worldOffsetY * 0.24, this.worldOffsetY * 0.34], 50, 14, 6, 9, 'rgba(0, 0, 0, 0.09)', 1, false);
-    this.drawCloudLayer(ctx, 0.1, 740, [240, 560], [this.worldOffsetY * 0.56, this.worldOffsetY * 0.68], 56, 16, 7.5, 11.5, 'rgba(0, 0, 0, 0.12)', 1, false);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
-    ctx.lineWidth = 1;
-    for (let y = 72; y < this.worldOffsetY; y += 144) {
-      for (const x of [36, 180, 324, 468]) {
-        ctx.beginPath();
-        ctx.moveTo(x - 2, y);
-        ctx.lineTo(x + 2, y);
-        ctx.moveTo(x, y - 2);
-        ctx.lineTo(x, y + 2);
-        ctx.stroke();
-      }
-    }
-  }
-
-  private drawSubsoil(ctx: CanvasRenderingContext2D) {
-    const subY = this.worldOffsetY + 240;
-    if (this.logicalHeight <= this.worldOffsetY + 246) return;
-    ctx.fillStyle = '#f1f1f1';
-    ctx.fillRect(0, subY, WIDTH, this.logicalHeight - subY);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, subY);
-    ctx.lineTo(WIDTH, subY);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.06)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([6, 10]);
-    ctx.beginPath();
-    ctx.moveTo(0, subY + 14);
-    ctx.lineTo(WIDTH, subY + 14);
-    ctx.moveTo(0, subY + 42);
-    ctx.lineTo(WIDTH, subY + 42);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
-    const shift = this.reducedMotion ? 0 : (this.distance * 0.5) % 48;
-    for (let x = -48 - shift; x < WIDTH; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, subY + 28);
-      ctx.lineTo(x + 10, subY + 18);
-      ctx.moveTo(x + 20, subY + 54);
-      ctx.lineTo(x + 30, subY + 44);
-      ctx.stroke();
-    }
-  }
-
-  private drawEditorialSun(ctx: CanvasRenderingContext2D) {
-    const cx = this.worldOffsetY >= 120 ? WIDTH - 78 : WIDTH - 74;
-    const cy = this.worldOffsetY >= 120 ? Math.max(38, this.worldOffsetY * 0.28) : 34;
-    const angle = !this.reducedMotion && this.gameState() === 'running' ? this.elapsed * 0.08 : 0;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.11)';
-    ctx.lineWidth = 1;
-    for (let ray = 0; ray < 8; ray++) {
-      const rayAngle = angle + (ray * Math.PI) / 4;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(rayAngle) * 15, Math.sin(rayAngle) * 15);
-      ctx.lineTo(Math.cos(rayAngle) * 19, Math.sin(rayAngle) * 19);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  private drawAmbientBirds(ctx: CanvasRenderingContext2D) {
-    const shift = this.reducedMotion ? 0 : (this.distance * 0.18) % 760;
-    const baseX = [180, 490];
-    const heights =
-      this.worldOffsetY >= 120
-        ? [this.worldOffsetY * 0.4, this.worldOffsetY * 0.46]
-        : [42, 60];
-    ctx.save();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.17)';
-    ctx.lineWidth = 1.1;
-    ctx.lineCap = 'round';
-    baseX.forEach((origin, index) => {
-      const x = ((origin - shift + 760) % 760) - 20;
-      const y = heights[index];
-      const flap = this.reducedMotion ? 0 : Math.sin(this.elapsed * 4.5 + index * 2) * 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x - 3.5, y + flap);
-      ctx.quadraticCurveTo(x - 1.75, y - 2.2, x, y);
-      ctx.quadraticCurveTo(x + 1.75, y - 2.2, x + 3.5, y + flap);
-      ctx.stroke();
-    });
-    ctx.restore();
-  }
-
-  private drawCloudLayer(
-    ctx: CanvasRenderingContext2D,
-    parallax: number,
-    cycle: number,
-    positions: number[],
-    heights: number[],
-    width: number,
-    height: number,
-    smallRadius: number,
-    middleRadius: number,
-    stroke: string,
-    lineWidth: number,
-    innerLine: boolean,
-  ) {
-    const shift = this.reducedMotion ? 0 : (this.distance * parallax) % cycle;
-    ctx.save();
-    ctx.lineJoin = 'round';
-    positions.forEach((baseX, index) => {
-      const x = (baseX - shift + cycle) % cycle - width;
-      const y = heights[index];
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 4, y);
-      ctx.quadraticCurveTo(x + 7, y - height * 0.45, x + width * 0.22, y - height * 0.5);
-      ctx.arc(x + width * 0.22, y - height * 0.5, smallRadius, Math.PI, 0, false);
-      ctx.arc(x + width * 0.5, y - height * 0.4, middleRadius, Math.PI, 0, false);
-      ctx.arc(x + width * 0.78, y - height * 0.5, smallRadius, Math.PI, 0, false);
-      ctx.quadraticCurveTo(x + width - 4, y - height * 0.25, x + width, y);
-      ctx.closePath();
-      ctx.fillStyle = '#fff';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lineWidth;
-      ctx.fill();
-      ctx.stroke();
-      if (innerLine) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.045)';
-        ctx.fillRect(x + 5, y - 3, width - 10, 2.5);
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x + width * 0.3, y - 4);
-        ctx.quadraticCurveTo(x + width * 0.5, y - 6.5, x + width * 0.7, y - 4);
-        ctx.stroke();
-      }
-    });
-    ctx.restore();
-  }
-
-  private drawSkyline(ctx: CanvasRenderingContext2D) {
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.055)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, GROUND - 8);
-    ctx.lineTo(WIDTH, GROUND - 8);
-    ctx.stroke();
-    const shift = this.reducedMotion ? 0 : (this.distance * 0.08) % WIDTH;
-    [0, WIDTH].forEach((tile) => {
-      const ox = tile - shift;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.028)';
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.09)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(ox + 18, 172, 40, 20);
-      ctx.strokeRect(ox + 18, 172, 40, 20);
-      ctx.fillRect(ox + 64, 160, 28, 32);
-      ctx.strokeRect(ox + 64, 160, 28, 32);
-      ctx.beginPath();
-      ctx.moveTo(ox + 78, 160);
-      ctx.lineTo(ox + 78, 154);
-      ctx.stroke();
-      ctx.fillRect(ox + 118, 176, 52, 16);
-      ctx.strokeRect(ox + 118, 176, 52, 16);
-      ctx.beginPath();
-      ctx.moveTo(ox + 210, 192);
-      ctx.lineTo(ox + 210, 178);
-      ctx.quadraticCurveTo(ox + 237, 158, ox + 264, 178);
-      ctx.lineTo(ox + 264, 192);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillRect(ox + 310, 158, 26, 34);
-      ctx.strokeRect(ox + 310, 158, 26, 34);
-      ctx.fillRect(ox + 340, 158, 26, 34);
-      ctx.strokeRect(ox + 340, 158, 26, 34);
-      ctx.fillRect(ox + 418, 174, 54, 18);
-      ctx.strokeRect(ox + 418, 174, 54, 18);
-      ctx.fillRect(ox + 418, 168, 36, 6);
-      ctx.strokeRect(ox + 418, 168, 36, 6);
-      ctx.fillRect(ox + 515, 164, 43, 28);
-      ctx.strokeRect(ox + 515, 164, 43, 28);
-      ctx.fillStyle = '#f6f6f6';
-      ctx.fillRect(ox + 522, 164, 20, 5);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.065)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const col of [73, 83]) {
-        for (const wy of [166, 173, 180]) {
-          ctx.moveTo(ox + col, wy);
-          ctx.lineTo(ox + col, wy + 3);
-        }
-      }
-      for (const tx of [319, 327, 349, 357]) {
-        ctx.moveTo(ox + tx, 164);
-        ctx.lineTo(ox + tx, 184);
-      }
-      for (const wy of [173, 179, 185]) {
-        ctx.moveTo(ox + 522, wy);
-        ctx.lineTo(ox + 548, wy);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.11)';
-      ctx.lineWidth = 1;
-      [104, 190, 286, 492].forEach((tx, index) => {
-        const trunk = index % 2 === 0 ? 10 : 8;
-        const radius = index % 2 === 0 ? 5.5 : 4.5;
-        ctx.beginPath();
-        ctx.moveTo(ox + tx, GROUND);
-        ctx.lineTo(ox + tx, GROUND - trunk);
-        ctx.stroke();
-        ctx.fillStyle = '#f6f6f6';
-        ctx.beginPath();
-        ctx.arc(ox + tx, GROUND - trunk - radius + 1.5, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
-      for (const lx of [178, 394]) {
-        ctx.beginPath();
-        ctx.moveTo(ox + lx, GROUND);
-        ctx.lineTo(ox + lx, GROUND - 14);
-        ctx.quadraticCurveTo(ox + lx, GROUND - 16.5, ox + lx + 3, GROUND - 16.5);
-        ctx.stroke();
-      }
-    });
   }
 
   private drawSpeedLines(ctx: CanvasRenderingContext2D) {
     if (this.reducedMotion || this.gameState() !== 'running' || (this.speed < 360 && !this.isDucking())) return;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = this.mixV > 0.5 ? 'rgba(255, 244, 184, 0.36)' : 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 1.2;
     const offset = (this.distance * 1.35) % 54;
     [42, 77, 112].forEach((base, index) => {
-      const x = (base - offset + WIDTH) % WIDTH;
+      const x = (base - offset + this.viewWidth) % this.viewWidth;
       const y = 88 + index * 25;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + 18 + (index % 2) * 8, y);
       ctx.stroke();
     });
+    ctx.strokeStyle = this.mixV > 0.5 ? 'rgba(255, 244, 184, 0.25)' : 'rgba(30, 27, 34, 0.22)';
     ctx.beginPath();
     ctx.moveTo(PLAYER_X - 48, 158);
     ctx.lineTo(PLAYER_X - 22, 158);
-    ctx.stroke();
-    ctx.beginPath();
     ctx.moveTo(PLAYER_X - 39, 169);
     ctx.lineTo(PLAYER_X - 20, 169);
     ctx.stroke();
   }
 
-  private drawGround(ctx: CanvasRenderingContext2D) {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, GROUND, WIDTH, 2);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
-    ctx.fillRect(0, 195, WIDTH, 1);
-    const groundShift = this.distance % WIDTH;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
-    ctx.lineWidth = 1;
-    for (const tileX of [-groundShift, WIDTH - groundShift]) {
-      for (let index = 0; index < WIDTH / 38; index++) {
-        const x = tileX + index * 38;
-        const width = 6 + (index % 3) * 5;
-        ctx.fillRect(x, 197, width, 1.2);
-        ctx.fillRect(x + 17, 201, Math.max(6, width - 3), 1.2);
+  private drawSky(ctx: CanvasRenderingContext2D, streetY: number, mix: number) {
+    const key = `${Math.round(mix * 100)}|${streetY}`;
+    if (!this.skyGradient || this.skyGradientKey !== key) {
+      const gradient = ctx.createLinearGradient(0, 0, 0, streetY);
+      const full = this.viewWidth < WIDTH;
+      for (const [stop, dayFull, nightFull, dayCompact, nightCompact] of SKY_STOPS) {
+        if (!full && !dayCompact) continue;
+        gradient.addColorStop(stop, this.lerpColor(full ? dayFull : dayCompact, full ? nightFull : nightCompact, mix));
       }
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-      for (let index = 0; index < WIDTH / 29; index++) {
-        const x = tileX + index * 29;
-        ctx.fillRect(x, 196 + (index % 4), 2, 2);
-        ctx.fillRect(x + 11, 202 - (index % 3), 3, 1.5);
-      }
-      for (let index = 0; index < WIDTH / 120; index++) {
-        const x = tileX + index * 120;
-        for (let mark = 0; mark < 3; mark++) {
-          const gx = x + mark * 4;
-          ctx.beginPath();
-          ctx.moveTo(gx, 195);
-          ctx.lineTo(gx - 3, 199);
-          ctx.stroke();
-        }
-      }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-      for (const gx of [40, 190, 340, 490]) {
-        const x = tileX + gx;
-        ctx.beginPath();
-        ctx.moveTo(x - 2, GROUND);
-        ctx.lineTo(x - 3.5, GROUND - 2.6);
-        ctx.moveTo(x, GROUND);
-        ctx.lineTo(x, GROUND - 3.5);
-        ctx.moveTo(x + 2, GROUND);
-        ctx.lineTo(x + 3.5, GROUND - 2.6);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      this.skyGradient = gradient;
+      this.skyGradientKey = key;
     }
+    ctx.fillStyle = this.skyGradient;
+    ctx.fillRect(0, 0, this.viewWidth, streetY);
   }
 
-  private drawContactShadows(ctx: CanvasRenderingContext2D) {
-    const crouching = this.gameState() === 'running' && this.isDucking() && this.playerY === 0;
-    const h = this.playerY < 0 ? Math.max(0.25, 1 + this.playerY / 110) : 1;
-    const playerRx = this.playerY < 0 ? 12 * h : crouching ? 16 : 12;
-    const playerRy = this.playerY < 0 ? 2.4 * h : 2.6;
-    ctx.fillStyle = `rgba(0, 0, 0, ${(0.22 * h).toFixed(2)})`;
+  private drawStars(ctx: CanvasRenderingContext2D, streetY: number, mix: number) {
+    const span = streetY * (this.viewWidth < WIDTH ? 0.6 : 0.5);
+    const shift = this.scroll(0.01);
+    const width = this.viewWidth;
+    ctx.save();
+    ctx.globalAlpha = mix;
+    ctx.fillStyle = '#F5E9B8';
+    for (let index = 0; index < 40; index++) {
+      const hash = cellHash(index, 7);
+      const size = 1.2 + (hash % 3) * 0.4;
+      ctx.fillRect(mod((hash % 997) / 997 * width - shift, width), ((hash >> 10) % 991) / 991 * span, size, size);
+    }
+    ctx.fillStyle = '#FFF1C4';
+    for (let index = 0; index < 8; index++) {
+      const hash = cellHash(index, 31);
+      const period = 2.2 + (index % 5) * 0.3;
+      const pulse = this.reducedMotion ? 1 : 0.85 + 0.15 * Math.sin((this.clock * 2 * Math.PI) / period + index);
+      const arm = (3.5 + (hash % 4) * 0.5) * pulse;
+      traceStar(ctx, mod(((hash % 983) / 983) * width - shift, width), (0.08 + ((hash >> 9) % 89) / 100) * span, arm, 0.6, 4);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private celestialSprite(name: 'halo' | 'rays' | 'disc' | 'moon', radius: number) {
+    const scale = (this.canvas?.nativeElement.width ?? WIDTH) / this.viewWidth;
+    const key = `${name}|${radius}|${scale.toFixed(2)}`;
+    const cached = this.celestial.get(key);
+    if (cached) return cached;
+    const size = Math.ceil(radius * 5);
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = Math.ceil(size * scale);
+    const t = tile.getContext('2d');
+    if (t) {
+      t.setTransform(scale, 0, 0, scale, (size * scale) / 2, (size * scale) / 2);
+      t.lineWidth = 1;
+      t.lineJoin = 'round';
+      const r = radius;
+      if (name === 'halo' || name === 'moon') {
+        const sun = name === 'halo';
+        const halo = t.createRadialGradient(0, 0, (sun ? 1.1 : 1.05) * r, 0, 0, (sun ? 2.4 : 2.2) * r);
+        halo.addColorStop(0, sun ? 'rgba(255, 246, 200, 0.55)' : 'rgba(243, 231, 176, 0.4)');
+        halo.addColorStop(1, 'rgba(255, 246, 200, 0)');
+        t.fillStyle = halo;
+        t.fillRect(-size / 2, -size / 2, size, size);
+      }
+      if (name === 'rays') {
+        const fill = t.createRadialGradient(0, 0, r, 0, 0, 1.85 * r);
+        fill.addColorStop(0, '#FFC93C');
+        fill.addColorStop(1, '#F59A1F');
+        t.fillStyle = fill;
+        t.strokeStyle = '#C7741C';
+        t.beginPath();
+        for (let ray = 0; ray < 16; ray++) {
+          const angle = (ray * Math.PI) / 8;
+          const length = (ray % 2 ? 1.55 : 1.85) * r;
+          const side = ray % 4 < 2 ? 1 : -1;
+          const half = 0.21 * r;
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const at = (u: number, v: number): [number, number] => [cos * u - sin * v, sin * u + cos * v];
+          t.moveTo(...at(0.94 * r, -half));
+          t.quadraticCurveTo(...at(0.6 * r + 0.5 * length, -half * 0.2 - side * 0.18 * r), ...at(length, side * 0.12 * r));
+          t.quadraticCurveTo(...at(0.6 * r + 0.5 * length, half * 0.6 + side * 0.1 * r), ...at(0.94 * r, half));
+          t.closePath();
+        }
+        t.fill();
+        t.stroke();
+      }
+      if (name === 'disc') {
+        t.beginPath();
+        t.arc(0, 0, r, 0, Math.PI * 2);
+        t.fillStyle = '#F2B32E';
+        t.fill();
+        t.save();
+        t.clip();
+        t.fillStyle = '#FDD74A';
+        t.beginPath();
+        t.arc(-0.12 * r, -0.12 * r, r, 0, Math.PI * 2);
+        t.fill();
+        t.restore();
+        t.strokeStyle = '#C7741C';
+        t.beginPath();
+        t.arc(0, 0, r, 0, Math.PI * 2);
+        t.stroke();
+      }
+      if (name === 'moon') {
+        t.beginPath();
+        t.arc(0, 0, r, 0, Math.PI * 2);
+        t.fillStyle = '#EEDFA3';
+        t.fill();
+        t.save();
+        t.clip();
+        t.globalAlpha = 0.35;
+        t.fillStyle = '#D9C88C';
+        t.beginPath();
+        t.arc(0.35 * r, -0.35 * r, 1.25 * r, 0, Math.PI * 2);
+        t.rect(r, -r, -2 * r, 2 * r);
+        t.fill('evenodd');
+        t.globalAlpha = 0.8;
+        t.fillStyle = '#D4C383';
+        for (const [cx, cy, rx, ry] of MOON_CRATERS) {
+          t.beginPath();
+          t.ellipse(cx * r, cy * r, rx * r, ry * r, cx, 0, Math.PI * 2);
+          t.fill();
+        }
+        t.restore();
+        t.strokeStyle = '#C9B77A';
+        t.beginPath();
+        t.arc(0, 0, r, 0, Math.PI * 2);
+        t.stroke();
+      }
+    }
+    this.celestial.set(key, tile);
+    return tile;
+  }
+
+  private drawCelestialBody(ctx: CanvasRenderingContext2D, streetY: number, mix: number) {
+    const portrait = this.viewWidth < WIDTH;
+    const radius = portrait ? 19 : 15;
+    const cx = portrait ? 0.84 * this.viewWidth : this.viewWidth - 74;
+    const cy = portrait ? 0.125 * streetY : 46;
+    const animate = !this.reducedMotion;
+    const size = Math.ceil(radius * 5);
+    const blit = (tile: HTMLCanvasElement, y: number, alpha: number, rotation = 0) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, y);
+      ctx.rotate(rotation);
+      ctx.drawImage(tile, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    };
+    if (mix < 1) {
+      const y = cy + (animate ? 30 * mix : 0);
+      const pulse = animate ? 0.08 * Math.sin((this.clock * 2 * Math.PI) / 3) : 0;
+      blit(this.celestialSprite('halo', radius), y, (1 - mix) * (0.92 + pulse));
+      blit(this.celestialSprite('rays', radius), y, 1 - mix, animate ? this.clock * 0.12 : 0);
+      blit(this.celestialSprite('disc', radius), y, 1 - mix);
+    }
+    if (mix > 0) blit(this.celestialSprite('moon', radius), cy + (animate ? 30 * (1 - mix) : 0), mix);
+  }
+
+  private drawClouds(ctx: CanvasRenderingContext2D, streetY: number, mix: number, near: boolean) {
+    const portrait = this.viewWidth < WIDTH;
+    if (portrait && !near) return;
+    const clouds = portrait ? PORTRAIT_CLOUDS : near ? NEAR_CLOUDS : FAR_CLOUDS;
+    const cycle = portrait ? this.viewWidth + 120 : 900;
+    const shift = this.reducedMotion ? 0 : this.distance * (near ? 0.07 : 0.03) + this.clock * (near ? 7 : 4);
+    const fill = this.lerpColor('#FFFAEC', '#455385', mix);
+    const shade = this.lerpColor('#C8DFEE', '#393D6C', mix);
+    const line = this.lerpColor('#4D718A', '#151838', mix);
+    ctx.save();
+    ctx.lineJoin = 'miter';
+    ctx.miterLimit = 3;
+    for (const [fx, fy, w] of clouds) {
+      const baseX = portrait ? fx * this.viewWidth : fx;
+      const x = mod(baseX - shift + w, cycle) - w;
+      if (x > this.viewWidth) continue;
+      const y = portrait ? fy * streetY : fy;
+      const h = 0.34 * w;
+      const path = (points: number[]) => {
+        ctx.beginPath();
+        for (let index = 0; index < points.length; index += 2) ctx.lineTo(x + points[index] * w, y + points[index + 1] * h);
+        ctx.closePath();
+      };
+      path(CLOUD_BODY);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = line;
+      ctx.lineWidth = portrait ? 1.5 : 1.25;
+      ctx.stroke();
+      path(CLOUD_SHADE);
+      ctx.fillStyle = shade;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 0.35 * w, y - 0.46 * h);
+      ctx.lineTo(x + 0.39 * w, y - 0.28 * h);
+      ctx.moveTo(x + 0.71 * w, y - 0.58 * h);
+      ctx.lineTo(x + 0.74 * w, y - 0.4 * h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawBand(ctx: CanvasRenderingContext2D, [name, factor, top, width, height, day, night]: BackdropLayer, mix: number) {
+    const scale = (this.canvas?.nativeElement.width ?? WIDTH) / this.viewWidth;
+    const shift = mod(this.scroll(factor), width);
+    for (const [phase, alpha] of [['dia', mix < 1 ? 1 : 0], ['noite', mix]] as const) {
+      if (alpha <= 0) continue;
+      const img = this.backdrop[`${name}-${phase}`];
+      ctx.globalAlpha = alpha;
+      if (!img) {
+        if (day) {
+          ctx.fillStyle = phase === 'dia' ? day : night;
+          ctx.fillRect(0, top, this.viewWidth, height);
+        }
+        continue;
+      }
+      for (let x = -shift; x < this.viewWidth; x += width) {
+        const left = Math.round(x * scale) / scale;
+        ctx.drawImage(img, left, top, Math.round((x + width) * scale) / scale - left, height);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private shadowColor(alpha: number, mix: number) {
+    return mix > 0.5
+      ? `rgba(5, 6, 15, ${(alpha + 0.08).toFixed(3)})`
+      : `rgba(30, 27, 34, ${alpha.toFixed(3)})`;
+  }
+
+  private drawContactShadows(ctx: CanvasRenderingContext2D, mix: number) {
+    const state = this.gameState();
+    const pose = this.pose;
+    let cx = NECK_X - 4 + pose.dx;
+    let rx = 13;
+    let ry = 3;
+    let alpha = 0.3;
+    if (state === 'gameover') {
+      const lying = clamp01(pose.rot / -1.35);
+      cx = NECK_X - 2 + pose.dx - 30 * lying;
+      rx = lerp(13, 22, lying);
+      ry = lerp(3, 3.2, lying);
+    } else if (pose.key.startsWith('duck') && this.playerY === 0) {
+      cx += 3;
+      rx = 17;
+      ry = 3.2;
+    } else {
+      const t = Math.min(1, -this.playerY / 90);
+      rx = 13 * (1 - 0.55 * t);
+      ry = 3 * (1 - 0.4 * t);
+      alpha = 0.3 * (1 - 0.6 * t);
+      if (state === 'running' && this.playerY === 0 && !this.reducedMotion) {
+        rx += 1.2 * (1 - Math.min(1, Math.abs(pose.dy) / this.runAmplitude));
+      }
+    }
+    ctx.fillStyle = this.shadowColor(alpha, mix);
     ctx.beginPath();
-    ctx.ellipse(PLAYER_X + (crouching ? 2 : 0), GROUND + 0.5, playerRx, playerRy, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, GROUND + 1, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     for (const obstacle of this.obstacles) {
       const center = obstacle.x + obstacle.width / 2;
+      ctx.beginPath();
       if (obstacle.kind === 'ground') {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-        ctx.beginPath();
-        ctx.ellipse(center, GROUND + 0.5, obstacle.width * 0.42, 2.2, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const rx = obstacle.id === 'bugs' ? (this.bugStep(obstacle) ? 12.4 : 13) : obstacle.width * 0.42;
+        ctx.fillStyle = mix > 0.5 ? 'rgba(5, 6, 15, 0.4)' : 'rgba(30, 27, 34, 0.28)';
+        ctx.ellipse(center, GROUND + 1, rx, 2.6, 0, 0, Math.PI * 2);
       } else {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-        ctx.beginPath();
-        ctx.ellipse(center, GROUND + 0.5, 14, 1.8, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = this.shadowColor(0.14, mix);
+        ctx.ellipse(center, GROUND + 1, 12 * (1 + this.obstacleHover(obstacle) / 30), 1.8, 0, 0, Math.PI * 2);
       }
+      ctx.fill();
     }
   }
 
@@ -968,66 +1316,72 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     y: number,
     vx: number,
     vy: number,
-    size: number,
-    maxLife: number,
-    variant: 'run' | 'dark' | 'light' = 'run',
+    r0: number,
+    r1: number,
+    life: number,
   ) {
     if (this.reducedMotion) return;
-    if (this.dust.length >= 12) this.dust.shift();
-    this.dust.push({ x, y, vx, vy, size, life: maxLife, maxLife, variant });
+    const particle = this.dust[this.dustCursor];
+    particle.active = true;
+    particle.x = x;
+    particle.y = y;
+    particle.vx = vx;
+    particle.vy = vy;
+    particle.r0 = r0;
+    particle.r1 = r1;
+    particle.age = 0;
+    particle.life = life;
+    particle.light = this.dustCursor % 2 === 1;
+    this.dustCursor = (this.dustCursor + 1) % DUST_POOL_SIZE;
   }
 
-  private emitLandingDust() {
-    for (let index = 0; index < 5; index++) {
-      this.emitDust(
-        PLAYER_X,
-        GROUND - 1,
-        -75 + index * 30,
-        -22 - (index % 3) * 9,
-        2.5 + (index % 2),
-        0.32,
-        index % 2 === 0 ? 'dark' : 'light',
-      );
-    }
+  private emitBurst(x: number, r1: number, life: number) {
+    const vx = [-110, -70, -35, 35, 70, 110];
+    const vy = [-22, -30, -18, -18, -30, -22];
+    for (let index = 0; index < 6; index++) this.emitDust(x, GROUND - 1, vx[index], vy[index], 3, r1, life);
   }
 
   private updateEffects(dt: number) {
-    this.dust = this.dust
-      .map((particle) => ({
-        ...particle,
-        x: particle.x + particle.vx * dt,
-        y: particle.y + particle.vy * dt,
-        vy: particle.vy + 95 * dt,
-        life: particle.life - dt,
-      }))
-      .filter((particle) => particle.life > 0);
+    const friction = Math.pow(0.92, dt * 60);
+    for (const particle of this.dust) {
+      if (!particle.active) continue;
+      particle.age += dt;
+      if (particle.age >= particle.life) {
+        particle.active = false;
+        continue;
+      }
+      particle.vy += 60 * dt;
+      particle.vx *= friction;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+    }
     if (this.callout) {
       this.callout.life -= dt;
       if (this.callout.life <= 0) this.callout = undefined;
     }
   }
 
-  private drawDust(ctx: CanvasRenderingContext2D) {
+  private drawDust(ctx: CanvasRenderingContext2D, mix: number) {
     if (this.reducedMotion) return;
-    this.dust.forEach((particle) => {
-      const ratio = particle.life / particle.maxLife;
-      if (particle.variant === 'light') {
-        ctx.save();
-        ctx.globalAlpha = 0.72 * ratio;
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(particle.x, particle.y, particle.size, particle.size);
-        ctx.restore();
-      } else if (particle.variant === 'dark') {
-        ctx.fillStyle = `rgba(58, 58, 58, ${0.48 * ratio})`;
-        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
-      } else {
-        ctx.fillStyle = `rgba(0, 0, 0, ${0.28 * ratio})`;
-        ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
-      }
-    });
+    const night = mix > 0.5;
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (const particle of this.dust) {
+      if (!particle.active) continue;
+      const t = particle.age / particle.life;
+      const r = lerp(particle.r0, particle.r1, easeOutCubic(t));
+      const alpha = t < 0.6 ? 1 : 1 - easeInQuad((t - 0.6) / 0.4);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = particle.light ? (night ? '#A6AACB' : '#FFFFFF') : night ? '#8E93B5' : '#F4ECDD';
+      ctx.strokeStyle = night ? 'rgba(11, 12, 24, 0.6)' : 'rgba(30, 27, 34, 0.55)';
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, r, 0, Math.PI * 2);
+      ctx.moveTo(particle.x + r * 0.6 + r * 0.7, particle.y + 0.4);
+      ctx.arc(particle.x + r * 0.6, particle.y + 0.4, r * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawCallout(ctx: CanvasRenderingContext2D) {
@@ -1039,12 +1393,12 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const x = PLAYER_X + 22;
     const y = GROUND - 64 - progress * 14;
     ctx.globalAlpha = 1 - progress;
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#FFD43B';
     ctx.fillRect(x, y - 11, width, 15);
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
     ctx.strokeRect(x, y - 11, width, 15);
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = INK;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x + width / 2, y - 3.5);
@@ -1053,28 +1407,29 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   private startCelebration() {
     this.stopCelebration();
+    const leftBase = this.viewWidth * 0.2;
+    const rightBase = this.viewWidth * 0.8;
     for (let index = 0; index < 36; index++) {
       let x: number;
       let y: number;
       let vx: number;
       let vy: number;
       if (index < 14) {
-        x = 96 + Math.random() * 40;
+        x = leftBase - 20 + Math.random() * 40;
         y = this.worldOffsetY + GROUND - 16 + Math.random() * 14;
         vx = -65 + Math.random() * 175;
         vy = this.worldOffsetY ? -420 + Math.random() * 160 : -340 + Math.random() * 130;
       } else if (index < 28) {
-        x = 464 + Math.random() * 40;
+        x = rightBase - 20 + Math.random() * 40;
         y = this.worldOffsetY + GROUND - 16 + Math.random() * 14;
         vx = -110 + Math.random() * 175;
         vy = this.worldOffsetY ? -420 + Math.random() * 160 : -340 + Math.random() * 130;
       } else {
-        x = 180 + Math.random() * 240;
+        x = this.viewWidth * (0.25 + Math.random() * 0.5);
         y = 12 + Math.random() * 18;
         vx = -38 + Math.random() * 76;
         vy = 20 + Math.random() * 36;
       }
-      const palette = Math.random();
       const shapeRoll = Math.random();
       this.celebrationParticles.push({
         x,
@@ -1093,7 +1448,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
               : shapeRoll < 0.75
                 ? 'star'
                 : 'ribbon',
-        fill: palette < 0.55 ? '#000' : palette < 0.75 ? '#3a3a3a' : '#fff',
+        fill: CELEBRATION_COLORS[index % CELEBRATION_COLORS.length],
       });
     }
     this.celebrationFrame = requestAnimationFrame((time) => this.tickCelebration(time));
@@ -1150,35 +1505,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     if (this.gameState() !== 'gameover' || !this.isNewRecord()) return;
     if (this.reducedMotion) {
       const cy = Math.round(this.logicalHeight * 0.45);
-      const accents: Array<{
-        x: number;
-        y: number;
-        shape: CelebrationShape;
-        fill: string;
-        rot: number;
-        size: number;
-      }> = [
-        { x: 88, y: cy - 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
-        { x: 124, y: cy - 16, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
-        { x: 66, y: cy + 22, shape: 'square', fill: '#000', rot: 0.35, size: 5.5 },
-        { x: 142, y: cy - 66, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
-        { x: 512, y: cy - 52, shape: 'star', fill: '#000', rot: 0, size: 5.5 },
-        { x: 476, y: cy - 16, shape: 'diamond', fill: '#fff', rot: 0, size: 6 },
-        { x: 534, y: cy + 22, shape: 'square', fill: '#000', rot: -0.35, size: 5.5 },
-        { x: 458, y: cy - 66, shape: 'star', fill: '#3a3a3a', rot: 0, size: 3.5 },
-      ];
-      accents.forEach((accent) =>
-        this.drawCelebrationShape(
-          ctx,
-          accent.x,
-          accent.y,
-          accent.shape,
-          accent.fill,
-          accent.rot,
-          accent.size,
-          1,
-        ),
-      );
+      const w = this.viewWidth;
+      for (const [fx, dy, shape, fill, rot, size] of RECORD_ACCENTS) {
+        this.drawCelebrationShape(ctx, w * fx, cy + dy, shape, fill, rot, size, 1);
+      }
       ctx.globalAlpha = 1;
       return;
     }
@@ -1212,734 +1542,326 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.translate(x, y);
     ctx.rotate(rotation);
     ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 1.3;
     if (shape === 'ribbon') {
       ctx.scale(1, Math.max(0.25, Math.abs(Math.cos(rotation * 2))));
       ctx.fillStyle = fill;
       ctx.fillRect(-4.5, -1.3, 9, 2.6);
-      if (fill === '#fff') {
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1.4;
-        ctx.strokeRect(-4.5, -1.3, 9, 2.6);
-      }
+      ctx.strokeRect(-4.5, -1.3, 9, 2.6);
     } else if (shape === 'square' || shape === 'diamond') {
       if (shape === 'diamond') ctx.rotate(Math.PI / 4);
       ctx.fillStyle = fill;
       ctx.fillRect(-size / 2, -size / 2, size, size);
-      if (fill === '#fff') {
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1.4;
-        ctx.strokeRect(-size / 2, -size / 2, size, size);
-      }
+      ctx.strokeRect(-size / 2, -size / 2, size, size);
     } else {
-      ctx.beginPath();
-      for (let point = 0; point < 8; point++) {
-        const angle = (Math.PI * point) / 4 - Math.PI / 2;
-        const radius = point % 2 === 0 ? size : 1.8;
-        const pointX = Math.cos(angle) * radius;
-        const pointY = Math.sin(angle) * radius;
-        if (point === 0) ctx.moveTo(pointX, pointY);
-        else ctx.lineTo(pointX, pointY);
-      }
-      ctx.closePath();
+      traceStar(ctx, 0, 0, size, 1.8, 4);
       ctx.fillStyle = fill;
       ctx.fill();
-      if (fill === '#fff') {
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-      }
+      ctx.stroke();
     }
     ctx.restore();
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D) {
     const state = this.gameState();
-    const crouching = state === 'running' && this.isDucking() && this.playerY === 0;
-    const running = state === 'running' && this.playerY === 0;
-    const bob = this.reducedMotion
-      ? 0
-      : running && !crouching
-        ? -Math.abs(Math.sin(this.runPhase)) * 2.4
-        : 0;
-    const x = PLAYER_X;
-    const floor = GROUND + this.playerY + bob;
-    const duckPhase = this.runPhase * 1.7;
+    const pose = this.pose;
+    const bottom = GROUND + this.playerY - 1 + pose.dy;
+    if (this.spritesReady) this.drawSpritePose(ctx, pose, bottom);
     ctx.save();
     ctx.lineCap = 'round';
+    if (!this.reducedMotion && state === 'running' && this.playerY < -2) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      if (this.isDucking()) {
+        const top = bottom - 74;
+        ctx.moveTo(NECK_X - 6, top - 10);
+        ctx.lineTo(NECK_X - 6, top);
+        ctx.moveTo(NECK_X + 4, top - 12);
+        ctx.lineTo(NECK_X + 4, top - 2);
+      } else if (this.velocityY < 0 && this.jumpAge < 0.12) {
+        ctx.moveTo(PLAYER_X - 5, GROUND - 4);
+        ctx.lineTo(PLAYER_X - 5, GROUND - 9);
+        ctx.moveTo(PLAYER_X + 6, GROUND - 6);
+        ctx.lineTo(PLAYER_X + 6, GROUND - 11);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (state === 'gameover') this.drawGameoverEffects(ctx, bottom);
+  }
+
+  private drawGameoverEffects(ctx: CanvasRenderingContext2D, bottom: number) {
+    const g = this.gameoverAge;
+    const pop = this.reducedMotion ? 1 : easeOutBack(clamp01(g / 0.09));
+    const impactScale = pop + 1.1 * Math.max(0, pop - 1);
+    ctx.save();
+    ctx.translate(NECK_X + 14, GROUND - 56);
+    ctx.scale(impactScale, impactScale);
+    this.drawImpact(ctx, 0, 0);
+    ctx.restore();
+    if (this.reducedMotion || g < 0.66) return;
+    const rot = this.pose.rot;
+    const headDistance = 56;
+    const pivotX = NECK_X - 2 + this.pose.dx;
+    const headX = pivotX + headDistance * Math.sin(rot);
+    const headY = bottom - headDistance * Math.cos(rot) - 10;
+    const spin = (g - 0.66) * Math.PI * 2;
+    ctx.save();
+    ctx.fillStyle = '#FFD447';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
     ctx.lineJoin = 'round';
-
-    const drawLeg = (
-      hipX: number,
-      hipY: number,
-      footX: number,
-      footY: number,
-      kneeX: number,
-      kneeY: number,
-      color: string,
-      width: number,
-    ) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(hipX, hipY);
-      ctx.quadraticCurveTo(kneeX - 2, kneeY - 2, kneeX, kneeY);
-      ctx.quadraticCurveTo(footX - 1, footY - 2, footX, footY);
-      ctx.stroke();
-      const angle = Math.atan2(footY - kneeY, footX - kneeX) * 0.18;
-      this.drawSneaker(ctx, footX, footY, angle);
-    };
-
-    const drawArm = (
-      shoulderX: number,
-      shoulderY: number,
-      elbowX: number,
-      elbowY: number,
-      handX: number,
-      handY: number,
-      color: string,
-    ) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(shoulderX, shoulderY);
-      ctx.quadraticCurveTo(elbowX - 1, elbowY - 2, elbowX, elbowY);
-      ctx.quadraticCurveTo(handX + 2, handY - 1, handX, handY);
-      ctx.stroke();
-    };
-
-    if (crouching) {
-      const footA = x - 8 + Math.sin(duckPhase) * 9;
-      const footB = x + 8 + Math.sin(duckPhase + Math.PI) * 9;
-      drawLeg(x - 8, floor - 13, footA, floor - 2.5, (x - 8 + footA) / 2 + 3, floor - 8, '#2b2b2b', 4.6);
-      drawLeg(x - 2, floor - 11, footB, floor - 2.5, (x - 2 + footB) / 2 + 4, floor - 7, '#000', 5);
-      drawArm(x + 5, floor - 19, x + 10, floor - 13, x + 8, floor - 16, '#3a3a3a');
-      this.drawDuckTorso(ctx, x, floor);
-      drawArm(x + 7, floor - 20, x + 14, floor - 17, x + 13, floor - 20, '#000');
-      this.drawFaceAndCap(ctx, x + 15, floor - 22, 0, 'ducking');
-    } else if (this.playerY < 0) {
-      drawLeg(x - 1, floor - 15, x - 12, floor - 5, x - 6, floor - 9, '#2b2b2b', 4.6);
-      drawLeg(x + 3, floor - 15, x + 7, floor - 4, x + 10, floor - 10, '#000', 5);
-      drawArm(x + 2, floor - 31, x - 5, floor - 38, x - 9, floor - 35, '#3a3a3a');
-      this.drawStandingTorso(ctx, x, floor, 2);
-      drawArm(x + 10, floor - 31, x + 17, floor - 39, x + 19, floor - 43, '#000');
-      this.drawFaceAndCap(ctx, x + 8, floor - 46, this.velocityY < 0 ? -0.06 : 0.05, 'jumping');
-    } else {
-      const angleA = this.runPhase;
-      const angleB = this.runPhase + Math.PI;
-      const footA = running ? x + Math.sin(angleA) * 11 : x - 5;
-      const footB = running ? x + Math.sin(angleB) * 11 : x + 6;
-      const footYA = running ? floor - 3 - Math.max(0, Math.cos(angleA)) * 7.5 : floor - 3;
-      const footYB = running ? floor - 3 - Math.max(0, Math.cos(angleB)) * 7.5 : floor - 3;
-      const kneeAX = running ? (x - 1 + footA) / 2 + 4.5 + Math.max(0, Math.sin(angleA)) * 2.5 : x - 2;
-      const kneeBX = running ? (x - 1 + footB) / 2 + 4.5 + Math.max(0, Math.sin(angleB)) * 2.5 : x + 2;
-      const kneeAY = running ? (floor - 14 + footYA) / 2 - 1.5 : floor - 9;
-      const kneeBY = running ? (floor - 14 + footYB) / 2 - 1.5 : floor - 8;
-      drawLeg(x - 1, floor - 14, footB, footYB, kneeBX, kneeBY, '#2b2b2b', 4.6);
-      drawArm(
-        x + 1,
-        floor - 29,
-        x - 4 + Math.sin(this.runPhase) * 6,
-        floor - 22,
-        x - 5 + Math.sin(this.runPhase) * 8,
-        floor - 24,
-        '#3a3a3a',
-      );
-      this.drawStandingTorso(ctx, x, floor, running ? 2.5 : 0.5);
-      drawLeg(x + 1, floor - 14, footA, footYA, kneeAX, kneeAY, '#000', 5);
-      drawArm(
-        x + 10,
-        floor - 29,
-        x + 10 + Math.sin(this.runPhase + Math.PI) * 6,
-        floor - 22,
-        x + 13 + Math.sin(this.runPhase + Math.PI) * 8,
-        floor - 24,
-        '#000',
-      );
-      this.drawFaceAndCap(
-        ctx,
-        x + 8,
-        floor - 46,
-        this.reducedMotion ? 0 : Math.sin(this.runPhase * 2) * 0.04,
-        state,
-      );
-    }
-
-    if (!this.reducedMotion && this.playerY < -2 && this.velocityY < -240) {
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x - 5, GROUND - 4);
-      ctx.lineTo(x - 5, GROUND - 9);
-      ctx.moveTo(x + 6, GROUND - 6);
-      ctx.lineTo(x + 6, GROUND - 11);
+    for (let index = 0; index < 3; index++) {
+      const angle = spin + (index * Math.PI * 2) / 3;
+      const sx = headX + Math.cos(angle) * 9;
+      const sy = headY + Math.sin(angle) * 3;
+      traceStar(ctx, sx, sy, 2.5, 1.1, 5);
+      ctx.fill();
       ctx.stroke();
     }
-
-    if (state === 'gameover') this.drawImpact(ctx, x + 16, floor - 43);
     ctx.restore();
   }
 
-  private drawSneaker(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number) {
+  private drawSpritePose(ctx: CanvasRenderingContext2D, pose: Pose, bottom: number) {
+    const img = this.sprites[pose.key];
+    if (!img) return;
+    const w = img.naturalWidth * SPRITE_SCALE;
+    const h = img.naturalHeight * SPRITE_SCALE;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(-4.5, -1.2);
-    ctx.quadraticCurveTo(-3.8, -4, 0, -4);
-    ctx.lineTo(3.4, -3.5);
-    ctx.quadraticCurveTo(5, -2.5, 4.8, 0);
-    ctx.lineTo(-4.5, 0);
-    ctx.closePath();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1.6;
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-1.2, -1);
-    ctx.lineTo(0.8, -2.5);
-    ctx.moveTo(0.6, -3.5);
-    ctx.lineTo(1.8, -3.3);
-    ctx.moveTo(1.9, -2.6);
-    ctx.lineTo(3.1, -2.4);
-    ctx.stroke();
-    ctx.fillStyle = '#000';
-    ctx.fillRect(-4.5, 0, 9.3, 1.6);
-    ctx.restore();
-  }
-
-  private drawStandingTorso(ctx: CanvasRenderingContext2D, x: number, floor: number, lean: number) {
-    ctx.beginPath();
-    ctx.moveTo(x - 8, floor - 30);
-    ctx.quadraticCurveTo(x - 10, floor - 32, x - 6, floor - 33);
-    ctx.lineTo(x + 7 + lean, floor - 33);
-    ctx.quadraticCurveTo(x + 12 + lean, floor - 31, x + 11, floor - 26);
-    ctx.lineTo(x + 9, floor - 13);
-    ctx.quadraticCurveTo(x + 1, floor - 11, x - 8, floor - 13);
-    ctx.closePath();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(x + 2 + lean * 0.4, floor - 33, 3.2, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.strokeStyle = '#3a3a3a';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x - 6, floor - 16);
-    ctx.quadraticCurveTo(x, floor - 14, x + 8, floor - 16);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x + 8, floor - 31);
-    ctx.lineTo(x + 12, floor - 25);
-    ctx.stroke();
-  }
-
-  private drawDuckTorso(ctx: CanvasRenderingContext2D, x: number, floor: number) {
-    ctx.beginPath();
-    ctx.moveTo(x - 15, floor - 18);
-    ctx.quadraticCurveTo(x - 12, floor - 24, x - 6, floor - 25);
-    ctx.lineTo(x + 9, floor - 22);
-    ctx.quadraticCurveTo(x + 13, floor - 21, x + 12, floor - 17);
-    ctx.lineTo(x + 6, floor - 10);
-    ctx.quadraticCurveTo(x - 3, floor - 10, x - 12, floor - 12);
-    ctx.closePath();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  private drawFaceAndCap(
-    ctx: CanvasRenderingContext2D,
-    centerX: number,
-    headY: number,
-    tilt: number,
-    pose: GameState | 'ducking' | 'jumping',
-  ) {
-    const gameover = pose === 'gameover';
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.ellipse(centerX - 6, headY + 5, 3, 7, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(centerX - 6, headY + 7);
-    ctx.bezierCurveTo(centerX - 10, headY + 11, centerX - 7, headY + 16, centerX - 3, headY + 16);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(centerX - 5, headY + 15);
-    ctx.bezierCurveTo(centerX - 7, headY + 5, centerX + 4, headY - 1, centerX + 10, headY + 4);
-    ctx.lineTo(centerX + 12, headY + 11);
-    ctx.quadraticCurveTo(centerX + 11, headY + 16, centerX + 5, headY + 17);
-    ctx.lineTo(centerX - 2, headY + 16);
-    ctx.closePath();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1.8;
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#000';
-    if (gameover) {
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(centerX + 5, headY + 8);
-      ctx.lineTo(centerX + 9, headY + 12);
-      ctx.moveTo(centerX + 9, headY + 8);
-      ctx.lineTo(centerX + 5, headY + 12);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(centerX + 5, headY + 15, 2.2, 2.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(centerX + 7, headY + 8, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(centerX + 7.5, headY + 7.4, 0.55, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#3a3a3a';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(centerX + 4.5, headY + 5);
-      ctx.quadraticCurveTo(centerX + 7, headY + 3.8, centerX + 9, headY + 5);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(centerX + 7, headY + 14);
-      ctx.lineTo(centerX + 9, headY + 14);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(centerX + 10, headY + 10);
-    ctx.quadraticCurveTo(centerX + 13, headY + 11, centerX + 10, headY + 12);
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(
-      centerX + (gameover ? -1 : 0),
-      headY + (gameover ? -4 : 0),
-    );
-    const rotation = gameover
-      ? -0.2
-      : pose === 'jumping'
-        ? this.reducedMotion
-          ? 0
-          : this.velocityY < 0
-            ? -0.05
-            : 0.04
-        : pose === 'running'
-          ? tilt
-          : 0;
-    ctx.rotate(rotation);
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.moveTo(10.5, 2.8);
-    ctx.quadraticCurveTo(9.5, -5.8, 0.5, -6.2);
-    ctx.quadraticCurveTo(-8.2, -5.8, -9.2, 3.2);
-    ctx.quadraticCurveTo(-15.5, 3.8, -20, 6.2);
-    ctx.quadraticCurveTo(-15, 8.8, -8.5, 7.6);
-    ctx.quadraticCurveTo(1.5, 6.4, 10.5, 2.8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(5.5, 2);
-    ctx.quadraticCurveTo(0.5, -3.6, -5.8, 0.8);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(6.2, 3.6);
-    ctx.quadraticCurveTo(8.2, 1.4, 9.6, 2.9);
-    ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(0, -4, 1.1, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.translate(NECK_X - 2 + pose.dx, bottom);
+    ctx.rotate(pose.rot);
+    ctx.scale(pose.sx, pose.sy);
+    ctx.drawImage(img, 2 - w * SPRITE_ANCHOR[pose.key], -h, w, h);
     ctx.restore();
   }
 
   private drawImpact(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    ctx.strokeStyle = '#000';
+    ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
     [[-12, -5, -17, -9], [10, -7, 15, -12], [-13, 7, -18, 9], [12, 5, 17, 8]].forEach((line) => {
-      ctx.beginPath();
       ctx.moveTo(x + line[0], y + line[1]);
       ctx.lineTo(x + line[2], y + line[3]);
-      ctx.stroke();
     });
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.moveTo(x, y - 7);
-    ctx.lineTo(x + 1.8, y - 1.8);
-    ctx.lineTo(x + 7, y);
-    ctx.lineTo(x + 1.8, y + 1.8);
-    ctx.lineTo(x, y + 7);
-    ctx.lineTo(x - 1.8, y + 1.8);
-    ctx.lineTo(x - 7, y);
-    ctx.lineTo(x - 1.8, y - 1.8);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  private drawObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle) {
-    if (obstacle.kind === 'flying') {
-      this.drawFlyingObstacle(ctx, obstacle);
-      this.drawFlyingTag(ctx, obstacle);
-      return;
-    }
-    this.drawGroundObstacle(ctx, obstacle);
-    this.drawGroundTag(ctx, obstacle);
-  }
-
-  private drawGroundObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle) {
-    const { x, y, width, height, id } = obstacle;
-    ctx.save();
-    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.fillStyle = '#FFD447';
+    ctx.lineWidth = 1.4;
     ctx.lineJoin = 'round';
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    if (id === 'college') {
-      ctx.fillRect(x, y + 20, 31, 16);
-      ctx.strokeRect(x, y + 20, 31, 16);
-      ctx.fillRect(x + 5, y + 4, 31, 17);
-      ctx.strokeRect(x + 5, y + 4, 31, 17);
-      ctx.strokeStyle = '#3a3a3a';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x + 17, y + 8);
-      ctx.lineTo(x + 34, y + 8);
-      ctx.moveTo(x + 17, y + 13);
-      ctx.lineTo(x + 34, y + 13);
-      ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.moveTo(x + 12, y + 3);
-      ctx.lineTo(x + 23, y);
-      ctx.lineTo(x + 35, y + 3);
-      ctx.lineTo(x + 23, y + 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(x + 23, y + 4);
-      ctx.quadraticCurveTo(x + 28, y + 10, x + 25, y + 14);
-      ctx.quadraticCurveTo(x + 23, y + 16, x + 22, y + 14);
-      ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + 31, y + 24, 2, 5);
-    } else if (id === 'bills') {
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + 5, y + 3, 24, height - 2);
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(x + 3, y + 1);
-      for (let tooth = 0; tooth < 4; tooth++) {
-        ctx.lineTo(x + 3 + tooth * 6, y + 4);
-        ctx.lineTo(x + 6 + tooth * 6, y + 1);
-      }
-      ctx.lineTo(x + 27, y + 1);
-      ctx.lineTo(x + 27, y + height);
-      ctx.lineTo(x + 3, y + height);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeRect(x + 3, y + 2, 24, height - 2);
-      ctx.fillStyle = '#000';
-      ctx.font = 'bold 22px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('$', x + 15, y + 25);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-      ctx.fillRect(x + 8, y + 28, 14, 1);
-      ctx.fillRect(x + 8, y + 30.5, 11, 1);
-      ctx.fillStyle = '#000';
-      [7, 11, 15, 19, 23].forEach((bar, index) => ctx.fillRect(x + bar, y + 33, index % 2 ? 1 : 1.5, 7));
-    } else if (id === 'deadlines') {
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + 1, y, 28, 4);
-      ctx.fillRect(x + 1, y + height - 4, 28, 4);
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(x + 4, y + 5);
-      ctx.lineTo(x + 26, y + 5);
-      ctx.lineTo(x + 16, y + 22);
-      ctx.lineTo(x + 14, y + 22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.moveTo(x + 14, y + 18);
-      ctx.lineTo(x + 16, y + 21);
-      ctx.lineTo(x + 18, y + 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillRect(x + 14, y + 21, 2, 6);
-      ctx.fillRect(x + 5, y + 29, 20, 13);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x + 8, y + 31);
-      ctx.lineTo(x + 8, y + 40);
-      ctx.stroke();
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 5, y + 29);
-      ctx.lineTo(x + 25, y + 29);
-      ctx.stroke();
-    } else if (id === 'bugs') {
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.ellipse(x + 23, y + 18, 10, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(x + 10, y + 15, 7, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x + 7, y + 13, 0.75, 0, Math.PI * 2);
-      ctx.arc(x + 7, y + 16.5, 0.75, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 22, y + 8);
-      ctx.lineTo(x + 22, y + 28);
-      ctx.stroke();
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.5;
-      for (let leg = 0; leg < 3; leg++) {
-        const lx = x + 11 + leg * 7;
-        ctx.beginPath();
-        ctx.moveTo(lx, y + 20);
-        ctx.quadraticCurveTo(lx - 4, y + 23, lx - 5, y + 28);
-        ctx.moveTo(lx, y + 17);
-        ctx.quadraticCurveTo(lx - 3, y + 13, lx - 5, y + 9);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(x + 6, y + 10);
-      ctx.quadraticCurveTo(x + 2, y + 4, x + 4, y + 2);
-      ctx.moveTo(x + 11, y + 9);
-      ctx.quadraticCurveTo(x + 9, y + 3, x + 12, y + 1);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.moveTo(x + 19, y + height - 2);
-      ctx.bezierCurveTo(x + 3, y + 24, x + 3, y + 2, x + 19, y + 11);
-      ctx.bezierCurveTo(x + 35, y + 2, x + 35, y + 24, x + 19, y + height - 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.lineJoin = 'miter';
-      ctx.beginPath();
-      ctx.moveTo(x + 19, y + 7);
-      ctx.lineTo(x + 15, y + 16);
-      ctx.lineTo(x + 22, y + 20);
-      ctx.lineTo(x + 17, y + 28);
-      ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + 16, y + 3, 1.5, 1.5);
-      ctx.fillRect(x + 21, y + 4, 1.5, 1.5);
-    }
-    ctx.restore();
+    traceStar(ctx, x, y, 7, 2.55, 4);
+    ctx.fill();
+    ctx.stroke();
   }
 
-  private drawGroundTag(ctx: CanvasRenderingContext2D, obstacle: Obstacle) {
+  private drawObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, mix: number) {
+    const { x, y, width, height, id } = obstacle;
+    const time = this.obstacleTime(obstacle);
+    const still = this.reducedMotion;
+    const flying = obstacle.kind === 'flying';
+    if (!this.backdrop['obstaculos-dia']) {
+      ctx.fillStyle = flying ? '#FBF5E6' : '#C2553F';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, 4);
+      ctx.fill();
+      ctx.stroke();
+    } else if (flying) {
+      const hover = this.obstacleHover(obstacle);
+      const wing = still ? 1 : 0.775 + 0.225 * Math.sin(2 * Math.PI * 8 * time);
+      const cx = x + width / 2;
+      const cy = y + height / 2 + hover;
+      const [bw, bh, wingFrame, wingX, wingY, frameX, frameY, offsetX] = FLYER_PARTS[id] ?? FLYER_PARTS.email!;
+      for (const side of [1, -1]) {
+        ctx.save();
+        ctx.translate(cx + offsetX - side * wingX, cy - wingY);
+        ctx.scale(side, wing);
+        this.drawFrame(ctx, wingFrame, frameX, frameY, mix);
+        ctx.restore();
+      }
+      this.drawFrame(ctx, id, cx - bw / 2, cy - bh / 2, mix);
+      if (id === 'nullptr') {
+        this.drawFrame(ctx, 'null-cursor', cx - bw / 2 + (still ? 0 : 1.5 * Math.sin(2 * Math.PI * 1.4 * time)), cy - 6, mix);
+      }
+      if (id === 'meeting') {
+        const lit = still ? 9 : Math.floor((time % 1.2) / 0.25);
+        ctx.fillStyle = '#FFFFFF';
+        for (let index = 0; index < 3; index++) {
+          ctx.globalAlpha = index <= lit ? 1 : 0.45;
+          ctx.beginPath();
+          ctx.arc(cx - 6 + index * 6, cy - 2, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = still ? 1 : 0.7 + 0.3 * Math.sin(2 * Math.PI * 1.5 * time);
+        ctx.strokeStyle = '#E5484D';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (const radius of [3, 5.5]) {
+          ctx.moveTo(cx - 12 + radius * Math.cos(1.1 * Math.PI), cy - 9 + radius * Math.sin(1.1 * Math.PI));
+          ctx.arc(cx - 12, cy - 9, radius, 1.1 * Math.PI, 1.45 * Math.PI);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      ctx.save();
+      if (id === 'bills' && !still) {
+        ctx.translate(x + width / 2, y + height);
+        ctx.rotate(0.04 * Math.sin((2 * Math.PI * time) / 1.6));
+        ctx.translate(-(x + width / 2), -(y + height));
+      } else if (id === 'merge' && !still) {
+        ctx.translate(0.45 * Math.sin(2 * Math.PI * 7 * time), 0);
+      } else if (id === 'dating' && !still) {
+        const pulse = 1 + 0.06 * easeInOutSine(pingPong(time, 0.9));
+        ctx.translate(x + width / 2, y + height);
+        ctx.scale(pulse, pulse);
+        ctx.translate(-(x + width / 2), -(y + height));
+      }
+      const stepB = id === 'bugs' && this.bugStep(obstacle);
+      this.drawFrame(ctx, id, x, y - (stepB ? 0.5 : 0), mix);
+      if (id === 'bugs') this.drawFrame(ctx, stepB ? 'bugs-patas-b' : 'bugs-patas-a', x + 3, y + 21.5, mix);
+      if (id === 'college') {
+        ctx.translate(x + 35, y + 3.8);
+        ctx.rotate(still ? 0 : 0.18 * Math.sin((2 * Math.PI * time) / 1.2));
+        this.drawFrame(ctx, 'college-borla', -3, 0, mix);
+      }
+      if (id === 'server') {
+        ctx.fillStyle = '#E5484D';
+        ctx.globalAlpha = still || Math.floor(time * 2.5) % 2 === 0 ? 1 : 0.25;
+        ctx.beginPath();
+        ctx.arc(x + 18.6, y + 11.8, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        for (let puff = 0; puff < 2 && !still; puff++) {
+          const rise = (time * 0.6 + puff * 0.5) % 1;
+          ctx.globalAlpha = 0.5 * (1 - rise);
+          ctx.fillStyle = '#9AA3AD';
+          ctx.beginPath();
+          ctx.arc(x + 8 - rise * 3, y + 4 - rise * 10, 1.5 + rise * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (id === 'legacy' && !still) {
+        ctx.fillStyle = '#CFC6B4';
+        for (let mote = 0; mote < 2; mote++) {
+          const rise = (time * 0.4 + mote * 0.5) % 1;
+          ctx.globalAlpha = 0.7 * (1 - rise);
+          ctx.beginPath();
+          ctx.arc(x + 10 + mote * 12, y + 2 - rise * 8, 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (id === 'friday') {
+        ctx.translate(x + 32, y + 11);
+        ctx.scale(1, still ? 1 : 1 + 0.08 * Math.sin(2 * Math.PI * 6 * time));
+        this.drawFrame(ctx, 'friday-fogo', -5, -14, mix);
+      }
+      if (id === 'deadlines') {
+        ctx.strokeStyle = '#F2C14E';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([1.5, 2.5]);
+        ctx.lineDashOffset = -18 * time;
+        ctx.beginPath();
+        ctx.moveTo(x + 15, y + 24);
+        ctx.lineTo(x + 15, y + 36);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+    this.drawTag(ctx, obstacle, mix);
+  }
+
+  private drawFrame(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, mix: number) {
+    const [sx, sy, sw, sh] = OBSTACLE_FRAMES[name];
+    const alpha = ctx.globalAlpha;
+    for (const [phase, weight] of [['dia', mix < 1 ? 1 : 0], ['noite', mix]] as const) {
+      const img = this.backdrop[`obstaculos-${phase}`];
+      if (!img || weight <= 0) continue;
+      ctx.globalAlpha = alpha * weight;
+      ctx.drawImage(img, sx, sy, sw, sh, x - 2, y - 2, sw / 3, sh / 3);
+    }
+    ctx.globalAlpha = alpha;
+  }
+
+  private obstacleTime(obstacle: Obstacle) {
+    return this.reducedMotion ? 0 : this.clock + obstacle.phase;
+  }
+
+  private obstacleHover(obstacle: Obstacle) {
+    return this.reducedMotion ? 0 : 2.5 * Math.sin((2 * Math.PI * this.obstacleTime(obstacle)) / 1.1);
+  }
+
+  private bugStep(obstacle: Obstacle) {
+    return !this.reducedMotion && Math.floor(this.obstacleTime(obstacle) * 9) % 2 === 1;
+  }
+
+  private drawTag(ctx: CanvasRenderingContext2D, obstacle: Obstacle, mix: number) {
     const label = this.copy().obstacles[obstacle.id];
     const center = obstacle.x + obstacle.width / 2;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(center - 1.5, GROUND - 0.5, 3, 3);
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(center, GROUND + 2);
-    ctx.lineTo(center, 207);
-    ctx.stroke();
-    this.drawTag(ctx, label, center, 208, false);
-  }
-
-  private drawFlyingTag(ctx: CanvasRenderingContext2D, obstacle: Obstacle) {
-    const center = obstacle.x + obstacle.width / 2;
-    ctx.strokeStyle = '#000';
+    const flying = obstacle.kind === 'flying';
+    const font = `700 ${this.viewWidth < WIDTH ? 12 : 11}px Consolas, 'Courier New', monospace`;
+    ctx.font = font;
+    const key = font + label;
+    let width = this.tagWidths.get(key);
+    if (width === undefined) {
+      width = ctx.measureText(label).width + 12;
+      this.tagWidths.set(key, width);
+    }
+    const left = center - width / 2;
+    const top = flying ? 90 + 0.5 * this.obstacleHover(obstacle) : 207;
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(center, 119);
-    ctx.lineTo(center, 125);
-    ctx.stroke();
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.moveTo(center - 3, 124);
-    ctx.lineTo(center + 3, 124);
-    ctx.lineTo(center, 128);
-    ctx.closePath();
-    ctx.fill();
-    this.drawTag(ctx, this.copy().obstacles[obstacle.id], center, 100, true);
-  }
-
-  private drawTag(
-    ctx: CanvasRenderingContext2D,
-    label: string,
-    center: number,
-    y: number,
-    inverted: boolean,
-  ) {
-    ctx.font = "700 13px 'Courier New', monospace";
+    if (flying) {
+      ctx.fillStyle = '#F2C14E';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(center - 3.5, top + 15.5);
+      ctx.lineTo(center + 3.5, top + 15.5);
+      ctx.lineTo(center, top + 21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#5E6770';
+      ctx.beginPath();
+      ctx.moveTo(center, GROUND + 2);
+      ctx.lineTo(center, top);
+      ctx.stroke();
+      ctx.strokeStyle = '#9AA3AD';
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(center - 0.4, GROUND + 2);
+      ctx.lineTo(center - 0.4, top);
+      ctx.stroke();
+    }
+    const plate = (dx: number, inset: number, fill: string, stroke: string, lineWidth: number) => {
+      ctx.beginPath();
+      ctx.roundRect(left + dx + inset, top + dx + inset, width - 2 * inset, 16 - 2 * inset, 2.5 - inset);
+      ctx.fillStyle = fill;
+      if (fill) ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      if (lineWidth) ctx.stroke();
+    };
+    plate(1.5, 0, 'rgba(30, 27, 34, 0.45)', '', 0);
+    plate(0, 0, flying ? '#F2C14E' : '#234E8C', INK, 1.25);
+    plate(0, 1.5, '', flying ? INK : 'rgba(255, 255, 255, 0.85)', 1);
+    if (!flying && mix > 0) {
+      ctx.globalAlpha = 0.6 * mix;
+      ctx.strokeStyle = '#FFE2A0';
+      ctx.beginPath();
+      ctx.moveTo(left + 2.5, top + 0.6);
+      ctx.lineTo(left + width - 2.5, top + 0.6);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = flying ? INK : '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const width = ctx.measureText(label).width + 12;
-    const tagX = center - width / 2;
-    ctx.fillStyle = inverted ? 'rgba(0, 0, 0, 0.25)' : '#000';
-    ctx.fillRect(tagX + 2, y + 2, width, 20);
-    ctx.fillStyle = inverted ? '#000' : '#fff';
-    ctx.fillRect(tagX, y, width, 20);
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(tagX, y, width, 20);
-    ctx.fillStyle = inverted ? '#fff' : '#000';
-    ctx.fillText(label, center, y + 10);
-  }
-
-  private drawFlyingObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle) {
-    const hover = this.reducedMotion ? 0 : Math.sin(this.elapsed * 6 + obstacle.phase) * 2;
-    const flap = this.reducedMotion ? 3 : Math.sin(this.elapsed * 15 + obstacle.phase) * 7;
-    const cx = obstacle.x + obstacle.width / 2;
-    const cy = obstacle.y + obstacle.height / 2 + hover;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    if (obstacle.id === 'email') {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-      ctx.fillRect(cx - 11, cy - 6.5, 26, 17);
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(cx - 13, cy - 8.5);
-      ctx.lineTo(cx + 13, cy - 8.5);
-      ctx.lineTo(cx + 13, cy + 8.5);
-      ctx.lineTo(cx - 13, cy + 8.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx - 12, cy - 7);
-      ctx.lineTo(cx, cy + 1);
-      ctx.lineTo(cx + 12, cy - 7);
-      ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.fillRect(cx - 2, cy - 1, 4, 4);
-      this.drawEmailWing(ctx, cx - 14, cy, -flap, 1);
-      this.drawEmailWing(ctx, cx + 14, cy, flap, -1);
-    } else {
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
-      ctx.lineWidth = 1;
-      for (const radius of [5, 8]) {
-        ctx.beginPath();
-        ctx.arc(cx - 13, cy - 8, radius, Math.PI * 0.9, Math.PI * 1.45);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 2;
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.moveTo(cx - 13, cy - 8);
-      ctx.quadraticCurveTo(cx + 11, cy - 11, cx + 13, cy + 4);
-      ctx.lineTo(cx + 7, cy + 10);
-      ctx.lineTo(cx - 13, cy + 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx - 13, cy - 1);
-      ctx.lineTo(cx - 19, cy + 2);
-      ctx.lineTo(cx - 13, cy + 4);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      [-5, 1, 7].forEach((dot) => {
-        ctx.beginPath();
-        ctx.arc(cx + dot, cy, 1.6, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      this.drawMeetingWing(ctx, cx - 8, cy - 6, flap, 1);
-      this.drawMeetingWing(ctx, cx + 8, cy - 6, -flap, -1);
-    }
-    ctx.restore();
-  }
-
-  private drawEmailWing(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    flap: number,
-    side: -1 | 1,
-  ) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(side, 1);
-    ctx.rotate((flap * Math.PI) / 180);
-    ctx.beginPath();
-    ctx.moveTo(0, 1);
-    ctx.quadraticCurveTo(-5, -5, -11, -9);
-    ctx.quadraticCurveTo(-12, 0, -4, 5);
-    ctx.closePath();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-4, -1);
-    ctx.lineTo(-8, -4);
-    ctx.moveTo(-3.5, 1.5);
-    ctx.lineTo(-7.5, -0.5);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawMeetingWing(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    flap: number,
-    side: -1 | 1,
-  ) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(side, 1);
-    const lift = this.reducedMotion ? -3 : -flap;
-    ctx.fillStyle = '#000';
-    ctx.strokeStyle = '#000';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-9, lift - 5, -14, lift);
-    ctx.quadraticCurveTo(-7, lift + 3, 0, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-3, 1);
-    ctx.lineTo(-9, lift + 1);
-    ctx.stroke();
-    ctx.restore();
+    ctx.fillText(label, center, top + 8.5);
   }
 }
