@@ -1,17 +1,12 @@
 import { Routes } from '@angular/router';
 import { HomeComponent } from './components/home/home';
-import { SobreComponent } from './components/sobre/sobre';
-import { ProjetosComponent } from './components/projetos/projetos';
-import { HobbiesComponent } from './components/hobbies/hobbies';
-import { CurriculoComponent } from './components/curriculo/curriculo';
-import { AlbumComponent } from './components/album/album';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent },
-  { path: 'sobre', component: SobreComponent },
-  { path: 'projetos', component: ProjetosComponent },
-  { path: 'hobbies', component: HobbiesComponent },
-  { path: 'album', component: AlbumComponent },
-  { path: 'curriculo', component: CurriculoComponent },
+  { path: 'sobre', loadComponent: () => import('./components/sobre/sobre').then((m) => m.SobreComponent) },
+  { path: 'projetos', loadComponent: () => import('./components/projetos/projetos').then((m) => m.ProjetosComponent) },
+  { path: 'hobbies', loadComponent: () => import('./components/hobbies/hobbies').then((m) => m.HobbiesComponent) },
+  { path: 'album', loadComponent: () => import('./components/album/album').then((m) => m.AlbumComponent) },
+  { path: 'curriculo', loadComponent: () => import('./components/curriculo/curriculo').then((m) => m.CurriculoComponent) },
   { path: '**', redirectTo: '' },
 ];

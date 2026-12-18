@@ -13,8 +13,11 @@
   </div>
 
   <div class="code-background" aria-hidden="true">
+    <div class="editor-bar"><i></i><i></i><i></i><span>Historia_Mickeias.c</span></div>
     <code class="editor-codigo">
-      <span *ngFor="let linha of linhasDoCodigo()" class="linha-codigo">{{ linha }}</span>
+      @for (linha of linhasDoCodigo(); track $index) {
+        <span class="linha-codigo" [class.pendente]="linha.pendente">@for (parte of linha.partes; track $index) {<span [class]="parte.c">{{ parte.t }}</span>}@if (linha.cursor) {<span class="cursor"></span>}</span>
+      }
     </code>
   </div>
 

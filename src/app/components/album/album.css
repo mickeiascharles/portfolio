@@ -1,7 +1,7 @@
 .album-container {
   max-width: 1600px;
   margin: 0 auto;
-  padding: 120px 60px 110px;
+  padding: 120px var(--page-x) 110px;
 }
 
 .gallery-actions {
@@ -9,58 +9,44 @@
   align-items: center;
   justify-content: center;
   gap: 24px;
-  height: 60px;
+  height: 64px;
   margin-top: 4px;
 }
 
 .gallery-arrow {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: 0;
-  background: transparent;
-  color: #000;
-  cursor: pointer;
-  font-family: 'Courier New', monospace;
-  font-size: 3.5rem;
-  font-weight: 700;
+  font-size: 1.6rem;
   line-height: 1;
-  transition: transform 0.2s ease;
 }
-
-.gallery-arrow:hover { transform: scale(1.12); }
-.gallery-arrow:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
 
 .album-count {
   display: flex;
   justify-content: center;
   gap: 14px;
   min-width: 80px;
-  color: #777;
-  font-family: 'Courier New', monospace;
+  color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: 0.8rem;
-  text-align: center;
   white-space: nowrap;
 }
 
-.current-photo { color: #111; font-weight: 700; }
-.count-divider { color: #aaa; }
+.current-photo {
+  color: var(--text);
+  font-weight: 700;
+}
 
 .photo-strip {
   --altura-galeria: clamp(320px, calc(100dvh - 240px), 760px);
   display: flex;
   width: 100%;
   height: var(--altura-galeria);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto hidden;
   scroll-snap-type: x mandatory;
   scroll-behavior: smooth;
   overscroll-behavior-inline: contain;
 }
-
-.photo-strip:focus-visible { outline: 1px dashed #777; outline-offset: 4px; }
 
 .photo-item {
   display: flex;
@@ -72,27 +58,54 @@
   padding: 18px 24px 26px;
   scroll-snap-align: center;
   scroll-snap-stop: always;
+  opacity: 0.35;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.photo-item.is-active {
+  opacity: 1;
 }
 
 .photo-item img {
   display: block;
   width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: calc(var(--altura-galeria) - 44px);
+  max-width: calc(100% - 6px);
+  max-height: calc(var(--altura-galeria) - 50px);
   object-fit: contain;
   background-size: cover;
   background-position: center;
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-lg);
 }
 
 @media (max-width: 768px) {
-  .album-container { padding: 100px 12px 30px; }
-  .photo-strip { --altura-galeria: clamp(280px, calc(100dvh - 285px), 700px); }
-  .photo-item { padding: 16px 4px 26px; }
-  .gallery-arrow { display: none; }
+  .album-container {
+    padding: 100px 12px 0;
+  }
+
+  .photo-strip {
+    --altura-galeria: clamp(280px, calc(100dvh - 300px), 700px);
+  }
+
+  .photo-item {
+    padding: 16px 8px 26px 4px;
+  }
+
+  .gallery-actions {
+    position: fixed;
+    left: calc(var(--frame) + 2px);
+    right: calc(var(--frame) + 2px);
+    bottom: calc(var(--frame) + 2px);
+    margin: 0;
+    z-index: 600;
+    background: var(--bg);
+    border-top: 2px solid var(--ink);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .photo-strip { scroll-behavior: auto; }
-  .gallery-arrow { transition: none; }
+  .photo-strip {
+    scroll-behavior: auto;
+  }
 }

@@ -1,6 +1,6 @@
 <section class="sobre-container">
   <div class="content-wrapper">
-    <div class="profile-header">
+    <div class="profile-header" appReveal="0">
       <img
         src="assets/sobre_mim/profile.webp"
         [alt]="language.text().about.profileAlt"
@@ -8,13 +8,13 @@
       />
     </div>
 
-    <div class="text-content">
+    <div class="text-content" appReveal="1">
       <p *ngFor="let paragraph of language.text().about.paragraphs">
         {{ paragraph }}
       </p>
     </div>
 
-    <div class="skills-section">
+    <div class="skills-section" appReveal>
       <h3>{{ language.text().about.languagesTitle }}</h3>
       <br />
       <div class="skill-group">
@@ -60,7 +60,7 @@
       </div>
     </div>
 
-    <footer class="contacts-footer">
+    <footer class="contacts-footer" appReveal>
       <div class="social-links">
         <a
           href="https://github.com/mickeiascharles"
@@ -140,11 +140,11 @@
       </div>
 
       <div class="contact-info">
-        <a class="contact-item" href="tel:+5521970992766">
+        <a class="contact-item link-anim" href="tel:+5521970992766">
           <i class="bi bi-whatsapp"></i>
           <span>+55 (21) 9 7099-2766</span>
         </a>
-        <a class="contact-item" href="mailto:contatomickeias@gmail.com">
+        <a class="contact-item link-anim" href="mailto:contatomickeias@gmail.com">
           <i class="bi bi-envelope"></i>
           <span>contatomickeias@gmail.com</span>
         </a>

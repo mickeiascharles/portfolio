@@ -3,7 +3,7 @@
     <img src="assets/projetos-bd.png" [alt]="language.text().projects.sideImageAlt" loading="eager" />
   </div>
 
-  <article *ngFor="let project of language.text().projects.items" class="project-item">
+  <article *ngFor="let project of language.text().projects.items" class="project-item" appReveal>
     <h2>
       <span
         *ngIf="project.logo; else tituloEmTexto"

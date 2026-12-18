@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, inject, Output } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Component, EventEmitter, computed, inject, Output } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { LanguageService } from '../../../services/language';
 import { SomService } from '../../../services/som';
 
@@ -13,6 +15,18 @@ import { SomService } from '../../../services/som';
 export class NavbarComponent {
   readonly language = inject(LanguageService);
   private readonly som = inject(SomService);
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+  readonly activeIndex = computed(() => {
+    const path = this.url().split(/[?#]/)[0];
+    return this.language.text().nav.menuItems.findIndex((item) => item.route === path);
+  });
 
   @Output() linkClicked = new EventEmitter<void>();
 

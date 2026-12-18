@@ -19,6 +19,7 @@ describe('CurriculoComponent', () => {
     fixture = TestBed.createComponent(CurriculoComponent);
     component = fixture.componentInstance;
     language = TestBed.inject(LanguageService);
+    language.setLanguage('pt');
     fixture.detectChanges();
   });
 

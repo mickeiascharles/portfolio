@@ -1,4 +1,5 @@
-import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild, effect, inject } from '@angular/core';
+import { ThemeService } from '../../../services/theme';
 
 type Celula = { coluna: number; linha: number };
 
@@ -18,6 +19,8 @@ export class RastroCursorComponent implements AfterViewInit, OnDestroy {
   @ViewChild('tela', { static: true }) private tela!: ElementRef<HTMLCanvasElement>;
 
   private readonly zona = inject(NgZone);
+  private readonly temaServico = inject(ThemeService);
+  private corTinta = '#000';
   private contexto: CanvasRenderingContext2D | null = null;
   private consulta: MediaQueryList | null = null;
   private areaDaTela: DOMRect | null = null;
@@ -26,6 +29,13 @@ export class RastroCursorComponent implements AfterViewInit, OnDestroy {
   private ultimoPasso = 0;
   private animacao = 0;
   private ativo = false;
+
+  constructor() {
+    effect(() => {
+      this.temaServico.theme();
+      this.corTinta = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000';
+    });
+  }
 
   ngAfterViewInit(): void {
     if (typeof window === 'undefined') return;
@@ -146,7 +156,7 @@ export class RastroCursorComponent implements AfterViewInit, OnDestroy {
     if (!contexto) return;
 
     this.limparTela();
-    contexto.fillStyle = '#000';
+    contexto.fillStyle = this.corTinta;
     const margem = (TAMANHO_CELULA - LADO_QUADRADO) / 2;
     for (const quadrado of this.quadrados) {
       contexto.fillRect(

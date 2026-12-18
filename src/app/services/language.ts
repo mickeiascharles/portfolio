@@ -99,6 +99,9 @@ type SiteCopy = {
     portuguese: string;
     english: string;
     signatureAlt: string;
+    themeGroupLabel: string;
+    themeToDark: string;
+    themeToLight: string;
   };
   nav: {
     role: string;
@@ -191,6 +194,9 @@ const translations: Record<LanguageCode, SiteCopy> = {
       portuguese: 'Português',
       english: 'Inglês',
       signatureAlt: 'Assinatura',
+      themeGroupLabel: 'Tema',
+      themeToDark: 'Ativar tema escuro',
+      themeToLight: 'Ativar tema claro',
     },
     nav: {
       role: 'Desenvolvedor e Arquiteto de Softwares e Inteligência Artificial',
@@ -793,6 +799,9 @@ int main(void) {
       portuguese: 'Portuguese',
       english: 'English',
       signatureAlt: 'Signature',
+      themeGroupLabel: 'Theme',
+      themeToDark: 'Switch to dark theme',
+      themeToLight: 'Switch to light theme',
     },
     nav: {
       role: 'Software and Artificial Intelligence Developer and Architect',

@@ -1,12 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { LanguageService } from '../../services/language';
+import { RevealDirective } from '../../shared/reveal';
 
 type Tecnologia = { nome: string; icone: string };
 
 @Component({
   selector: 'app-sobre',
-  imports: [CommonModule],
+  imports: [CommonModule, RevealDirective],
   templateUrl: './sobre.html',
   styleUrl: './sobre.css',
 })

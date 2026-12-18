@@ -4,90 +4,46 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  animation: slideIn 0.6s ease-out;
-}
-
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
 }
 
 .download-section {
-  width: 100%;
   margin-bottom: 40px;
-  display: flex;
-  justify-content: center;
 }
 
 .download-link {
-  color: #000;
-  display: inline-flex;
-  align-items: center;
   padding: 8px 18px;
-  border: 2px solid #000;
-  background: var(--cor-papel);
-  box-shadow: var(--sombra-dura);
-  font-family: 'Courier New', Courier, monospace;
   font-size: 1.2rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    transform var(--transicao-rapida),
-    box-shadow var(--transicao-rapida),
-    background-color var(--transicao-rapida),
-    color var(--transicao-rapida);
 }
 
 .highlight-letter {
   font-size: 1.5rem;
-  font-weight: 700;
 }
 
 .download-link i {
   margin-left: 5px;
   font-size: 1.5rem;
-  transition: transform 0.3s ease;
-}
-
-.download-link:hover {
-  transform: translate(-2px, -2px);
-  background: #000;
-  color: var(--bg-color);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .download-link:hover i {
   transform: translateY(3px);
 }
 
-.download-link:active {
-  transform: translate(4px, 4px);
-  box-shadow: none;
-}
-
 .resume-preview,
-.document-stack {
-  width: min(100%, 760px);
+.document-stack,
+.recommendations-list {
+  width: min(100%, 820px);
 }
 
-.resume-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.resume-page {
+.resume-page,
+.document-item {
+  display: block;
   width: 100%;
   height: auto;
-  margin-bottom: 30px;
-  display: block;
-  border: 2px solid #000;
+  margin: 0 0 30px;
+  border: 2px solid var(--ink);
   background: #fff;
+  box-shadow: var(--shadow-lg);
 }
 
 .document-stack {
@@ -98,11 +54,8 @@
 }
 
 .document-item {
-  width: 100%;
   margin: 0;
   padding: 6px;
-  border: 2px solid #000;
-  background: #fff;
 }
 
 .document-item img {
@@ -112,7 +65,6 @@
 }
 
 .recommendations-list {
-  width: min(100%, 760px);
   margin-top: clamp(64px, 8vw, 94px);
   display: flex;
   flex-direction: column;
@@ -121,12 +73,11 @@
 
 .recommendation-card {
   position: relative;
-  width: 100%;
   min-height: 124px;
   padding: 18px 52px 20px 64px;
-  border: 2px solid #000;
-  border-radius: 0;
-  background: #fff;
+  border: 2px solid var(--ink);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
 }
 
 .recommendation-header {
@@ -142,41 +93,31 @@
   left: -18px;
   width: 58px;
   height: 58px;
-  border: 1px solid #000;
+  border: 1px solid var(--ink);
   border-radius: 50%;
   object-fit: cover;
   background: #fff;
 }
 
-.recommendation-content {
-  min-width: 0;
-}
-
-.recommendation-author {
-  min-width: 0;
-}
-
 .recommendation-author h3 {
   margin: 0;
-  color: #050505;
+  color: var(--text);
   font-size: 0.98rem;
-  font-weight: 700;
   line-height: 1.12;
 }
 
 .recommendation-author p {
   margin: 3px 0 0;
-  color: #5d5d5d;
+  color: var(--text-3);
   font-size: 0.72rem;
   line-height: 1.25;
 }
 
 .recommendation-card blockquote {
   margin: 14px 0 0;
-  color: #292929;
+  color: var(--text-2);
   font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.24;
+  line-height: 1.4;
 }
 
 .recommendation-linkedin {
@@ -192,8 +133,6 @@
   background: #0a66c2;
   color: #fff;
   font-size: 1.15rem;
-  line-height: 1;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
 }
 
 @media (max-width: 1100px) and (min-width: 769px) {
@@ -202,43 +141,24 @@
   }
 
   .resume-preview,
-  .document-stack {
-    width: min(620px, calc(100% - 380px));
-  }
-
+  .document-stack,
   .recommendations-list {
-    width: min(620px, calc(100% - 300px));
+    width: min(620px, calc(100% - 380px));
   }
 }
 
 @media (max-width: 768px) {
   .curriculo-container {
-    padding: 84px 20px 120px;
-  }
-
-  .download-section {
-    margin-bottom: 30px;
+    padding: 84px 20px 24px;
   }
 
   .download-link {
     font-size: 1rem;
   }
 
-  .resume-page {
-  }
-
   .document-stack {
     margin-top: 58px;
     gap: 46px;
-  }
-
-  .document-item {
-    padding: 4px;
-  }
-
-  .recommendations-list {
-    margin-top: 54px;
-    gap: 28px;
   }
 
   .recommendation-card {
@@ -252,51 +172,17 @@
     height: 50px;
   }
 
-  .recommendation-header {
-    gap: 12px;
-  }
-
-  .recommendation-author h3 {
-    font-size: 0.92rem;
-  }
-
-  .recommendation-author p {
-    font-size: 0.67rem;
-  }
-
   .recommendation-card blockquote {
-    margin-top: 12px;
     font-size: 0.88rem;
-    line-height: 1.3;
-  }
-
-  .recommendation-linkedin {
-    top: -10px;
-    right: -10px;
-    width: 27px;
-    height: 27px;
-    border-radius: 5px;
-    font-size: 1rem;
   }
 }
 
 @media (max-width: 420px) {
   .curriculo-container {
-    padding-right: 15px;
-    padding-left: 15px;
+    padding-inline: 15px;
   }
 
   .recommendation-card {
     padding: 14px 34px 16px 42px;
-  }
-
-  .recommendation-photo {
-    left: -11px;
-    width: 44px;
-    height: 44px;
-  }
-
-  .recommendation-linkedin {
-    right: -8px;
   }
 }

@@ -2,6 +2,8 @@
   <app-rastro-cursor></app-rastro-cursor>
 
   <button
+    #menuToggle
+    type="button"
     class="mobile-menu-toggle"
     (click)="toggleMenu()"
     [attr.aria-label]="
@@ -12,28 +14,47 @@
     <i class="bi" [class.bi-list]="!isMenuOpen" [class.bi-x]="isMenuOpen"></i>
   </button>
 
-  <div
-    class="language-switcher"
-    role="group"
-    [attr.aria-label]="language.text().common.languageSwitcherLabel"
-  >
-    <button
-      *ngFor="let option of language.options"
-      type="button"
-      class="language-option"
-      [class.active]="language.current() === option.code"
-      [attr.aria-pressed]="language.current() === option.code"
-      [attr.title]="option.title"
-      (click)="language.setLanguage(option.code)"
+  <div class="top-controls">
+    <div
+      class="language-switcher"
+      role="group"
+      [attr.aria-label]="language.text().common.languageSwitcherLabel"
     >
-      {{ option.label }}
-    </button>
+      <button
+        *ngFor="let option of language.options"
+        type="button"
+        class="language-option"
+        [class.active]="language.current() === option.code"
+        [attr.aria-pressed]="language.current() === option.code"
+        [attr.title]="option.title"
+        (click)="language.setLanguage(option.code)"
+      >
+        {{ option.label }}
+      </button>
+    </div>
+
+    <div class="theme-group" role="group" [attr.aria-label]="language.text().common.themeGroupLabel">
+      <button
+        type="button"
+        class="theme-toggle"
+        [attr.aria-pressed]="theme.isDark()"
+        [attr.aria-label]="themeLabel()"
+        [attr.title]="themeLabel()"
+        (click)="theme.toggle()"
+      >
+        <i class="bi" [class.bi-moon-stars]="!theme.isDark()" [class.bi-sun]="theme.isDark()" aria-hidden="true"></i>
+      </button>
+    </div>
   </div>
 
   <app-navbar (linkClicked)="closeMenu()"></app-navbar>
 
   <div class="scrollable-area">
     <router-outlet></router-outlet>
+    <div class="mobile-footer">
+      <img src="assets/signature.webp" [alt]="language.text().common.signatureAlt" />
+      <span>{{ language.text().common.copyright }}</span>
+    </div>
   </div>
 
   <div class="signature-logo">
@@ -42,7 +63,6 @@
 
   <div class="copyright-fixed">{{ language.text().common.copyright }}</div>
 </div>
-
 
 <div
   *ngIf="mostrarAbertura()"

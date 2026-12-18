@@ -16,16 +16,23 @@
   <div class="timeline-strip">
     <div class="geo-arrow-up"></div>
 
-    <div class="vertical-line">
+    <div class="vertical-line" [style.--ativo]="activeIndex()">
+      <span class="nav-indicator" [class.on]="activeIndex() >= 0" aria-hidden="true"></span>
       <div class="menu-items-overlay">
-        <div *ngFor="let item of language.text().nav.menuItems" class="menu-item-wrapper">
+        <div
+          *ngFor="let item of language.text().nav.menuItems; let i = index"
+          class="menu-item-wrapper"
+          [style.--i]="i"
+        >
           <a
             [routerLink]="item.route"
             routerLinkActive="active"
+            ariaCurrentWhenActive="page"
             class="nav-link"
             (mouseenter)="playHoverSound()"
             (click)="handleLinkClick()"
           >
+            <span class="nav-num" aria-hidden="true">{{ (i + 1).toString().padStart(2, '0') }}</span>
             <span class="label">{{ item.label }}</span>
             <div class="connector">
               <div class="line-horizontal"></div>

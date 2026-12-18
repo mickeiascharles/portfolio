@@ -6,7 +6,7 @@
   </div>
 
   <div class="arts-wrapper">
-    <article *ngFor="let item of language.text().hobbies.items" class="art-item">
+    <article *ngFor="let item of language.text().hobbies.items" class="art-item" appReveal>
       <p class="art-description">
         {{ item.description }}
       </p>
