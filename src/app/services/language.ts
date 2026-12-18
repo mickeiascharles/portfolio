@@ -464,6 +464,16 @@ int main(void) {
       sideImageAlt: 'Imagem lateral de projetos',
       items: [
         {
+          title: 'Remedia',
+          logo: 'assets/projetos/web/remedia_logo.webp',
+          description:
+            'Solução de apoio inteligente à tomada de decisão cidadã para acesso gratuito a medicamentos e exames no SUS, desenvolvida no Challenge 2 (Qualidade de Vida e Tomada de Decisão com IA) da Residência em IA do Instituto Eldorado na UnB, em parceria com a Softex. O Remedia orienta sobre Farmácia Popular, UBS e Farmácia de Alto Custo (LME), checklist documental, SISREG, gestão de receitas e alarmes de dose com guardrails éticos administrativos sem prescrição clínica. Atuei como arquiteto de software do sistema e responsável pela arquitetura de IA, incluindo o portal interativo de arquitetura com três visões versionadas e projetor 3D de embeddings bge-m3. Tecnologias: Python, FastAPI, LangGraph, RAG híbrido (ChromaDB, BM25, RRF, bge-m3), DVC, Apache Airflow, RAGAS, React Native (Expo), Vite, TypeScript e Three.js.',
+          links: [
+            logicLink('arquitetura', 'https://desafio-2.github.io/architecture/'),
+            repositoryLink('repositório', 'https://github.com/DESAFIO-2'),
+          ],
+        },
+        {
           title: 'DEVGEM',
           logo: 'assets/projetos/web/DEVGEM.webp',
           description:
@@ -1068,6 +1078,16 @@ int main(void) {
     projects: {
       sideImageAlt: 'Side image for projects',
       items: [
+        {
+          title: 'Remedia',
+          logo: 'assets/projetos/web/remedia_logo.webp',
+          description:
+            "Intelligent citizen decision-support solution for free access to medicines and exams through Brazil's public health system (SUS), developed for Challenge 2 (Quality of Life and Decision-Making with AI) of the AI Residency at Instituto Eldorado / UnB, in partnership with Softex. Remedia guides users across Farmácia Popular, primary health units (UBS) and High-Cost Pharmacies (LME), document checklists, SISREG, prescription tracking and dose reminders with administrative ethical guardrails and no clinical prescription. I worked as the system software architect and AI architecture lead, including the interactive architecture portal with three versioned views and a 3D bge-m3 embeddings projector. Technologies: Python, FastAPI, LangGraph, hybrid RAG (ChromaDB, BM25, RRF, bge-m3), DVC, Apache Airflow, RAGAS, React Native (Expo), Vite, TypeScript and Three.js.",
+          links: [
+            logicLink('architecture', 'https://desafio-2.github.io/architecture/'),
+            repositoryLink('repository', 'https://github.com/DESAFIO-2'),
+          ],
+        },
         {
           title: 'DEVGEM',
           logo: 'assets/projetos/web/DEVGEM.webp',
