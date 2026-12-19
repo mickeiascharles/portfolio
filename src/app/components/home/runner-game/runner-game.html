@@ -58,6 +58,9 @@
           (pointerup)="onCanvasPointerUp($event)"
           (pointercancel)="onCanvasPointerCancel($event)"
         ></canvas>
+        @if (bossHud(); as hud) {
+          <app-runner-boss-hud [hp]="hud.hp" [max]="hud.max" [level]="hud.level" [lives]="hud.lives" [maxLives]="hud.maxLives" />
+        }
         <div class="runner-ready" *ngIf="gameState() === 'ready'">
           <strong>{{ copy().readyTitle }}</strong>
           <span>{{ copy().readyHint }}</span>
@@ -66,7 +69,7 @@
       <div
         class="runner-gameover"
         [class.is-record]="isNewRecord()"
-        *ngIf="gameState() === 'gameover'"
+        *ngIf="gameState() === 'gameover' && !goat()"
       >
         <div class="gameover-card" [class.is-record]="isNewRecord()">
           <div class="gameover-main">
@@ -89,9 +92,12 @@
               {{ copy().restartButton }}
             </button>
           </div>
-          <app-runner-leaderboard />
+          <app-runner-leaderboard [leader]="goatLeader()" />
         </div>
       </div>
+      @if (goat()) {
+        <app-runner-goat (done)="finishGoat()" />
+      }
       @if (gameState() === 'name') {
         <app-runner-name (confirmed)="confirmName()" />
       }

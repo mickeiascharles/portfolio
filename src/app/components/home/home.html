@@ -29,5 +29,9 @@
     />
   </div>
 
-  <app-runner-game *ngIf="isGameOpen()" (closed)="closeGame()" />
+  @if (isGameOpen()) {
+    @defer (on immediate) {
+      <app-runner-game (closed)="closeGame()" />
+    }
+  }
 </section>

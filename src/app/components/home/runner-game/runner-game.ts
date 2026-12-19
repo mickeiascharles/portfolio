@@ -8,20 +8,31 @@ import {
   computed,
   effect,
   inject,
+  isDevMode,
   output,
   signal,
 } from '@angular/core';
 import { LanguageService, RunnerObstacleId } from '../../../services/language';
 import { RunnerAudio } from './runner-audio';
+import { HitBox, RunnerBoss, RunnerBossAtlas } from './runner-boss';
+import { RunnerBossHudComponent } from './runner-boss-hud';
+import { clamp01, drawSmoke, traceStar } from './runner-effects';
+import { RunnerGuardian } from './runner-guardian';
+import { BackdropLayer, RunnerScenery, UTOPIA_LAYERS } from './runner-scenery';
+import { GOLD_FALLBACK_SECONDS, PRELOAD2_SCORE, PhaseEvent, RunnerPhases, SHINE_DURATION, SMOKE_DURATION, elapsedForScore, readDevStart } from './runner-phases';
+import { RunnerSkins, SpriteKey, isMetallic } from './runner-skins';
+import { RunnerTracks } from './runner-tracks';
 import { RunnerLeaderboardComponent } from './runner-leaderboard';
 import { RunnerNameComponent } from './runner-name';
-import { RunnerRanking } from './runner-ranking';
+import { RankingEntry, RunnerRanking, scoreAfter } from './runner-ranking';
+import { RunnerGoatComponent, isNewLeader, readDevGoat } from './runner-goat';
 
 type GameState = 'name' | 'ready' | 'running' | 'gameover';
+type FieldObstacleId = Exclude<RunnerObstacleId, 'laser'>;
 type ObstacleKind = 'ground' | 'flying';
 type GestureAction = 'none' | 'jump' | 'duck';
 type Obstacle = {
-  id: RunnerObstacleId;
+  id: FieldObstacleId;
   kind: ObstacleKind;
   x: number;
   y: number;
@@ -29,7 +40,6 @@ type Obstacle = {
   height: number;
   phase: number;
 };
-type SpriteKey = 'open' | 'closed' | 'duck' | 'duckB' | 'idleB';
 type Pose = { key: SpriteKey; sx: number; sy: number; rot: number; dx: number; dy: number };
 type DustParticle = {
   active: boolean;
@@ -43,7 +53,6 @@ type DustParticle = {
   life: number;
   light: boolean;
 };
-type BackdropLayer = [string, number, number, number, number, string, string];
 type MilestoneCallout = {
   value: number;
   life: number;
@@ -68,8 +77,12 @@ const FULLSCREEN_QUERY = '(max-width: 1024px), (max-height: 500px), (hover: none
 const HEIGHT = 240;
 const GROUND = 192;
 const PLAYER_X = 72;
+const BOSS_LIVES = [0, 2, 3];
+const HURT_GRACE = 1.2;
+const BOSS2_GAP_FACTOR = 6;
 const NECK_X = PLAYER_X + 15;
 const SWIPE_THRESHOLD = 16;
+const TAP_MAX_MS = 320;
 const DAY_NIGHT_INTERVAL = 300;
 const NIGHT_TRANSITION = 2.4;
 const STORAGE_KEY = 'portfolio-runner-high-score';
@@ -91,17 +104,18 @@ const SPRITE_SOURCES: Record<SpriteKey, string> = {
 const STREET_TOP = GROUND - 6.24;
 const BACKDROP_LAYERS: BackdropLayer[] = [
   ['skyline', 0.25, STREET_TOP - 62, 2020 / 3, 63, '', ''],
-  ['rua', 1, STREET_TOP, 674 / 3, 124 / 3, '#727270', '#4B4F58'],
-  ['subsolo', 1, STREET_TOP + 124 / 3, 1469 / 3, 142 / 3, '#7D7D74', '#5A5A57'],
+  ['rua', 1, STREET_TOP, 674 / 3, 124 / 3, '#5B626D', '#2E3340'],
+  ['subsolo', 1, STREET_TOP + 124 / 3, 1469 / 3, 142 / 3, '#946150', '#432C30'],
 ];
 const WORLD_BOTTOM = STREET_TOP + 266 / 3;
+const UTOPIA_BANDS: BackdropLayer[] = UTOPIA_LAYERS.map(([name, factor, top, ...rest]) => [name, factor, STREET_TOP + top, ...rest]);
+const GUARDIAN_HEAD = { standing: 66, ducking: 52 };
 const SKY_STOPS: Array<[number, string, string, string, string]> = [
-  [0, '#80CEFF', '#0E1331', '#A6DFFD', '#162550'],
-  [0.22, '#92D8FB', '#161944', '', ''],
-  [0.45, '#B9E6FE', '#162C5F', '#C4EAFE', '#183766'],
-  [0.7, '#D6F0FD', '#193F6C', '#D6F0FD', '#1F4772'],
-  [0.88, '#E4F5FD', '#26517C', '#E4F5FD', '#26517C'],
-  [1, '#EAF9FE', '#2A557F', '#EAF9FE', '#2A557F'],
+  [0, '#7FA6BA', '#0B1020', '#7FA6BA', '#0B1020'],
+  [0.3, '#97B7C2', '#121A2E', '#97B7C2', '#121A2E'],
+  [0.55, '#B9C6C0', '#1B2540', '#B9C6C0', '#1B2540'],
+  [0.78, '#DCCFB0', '#2B3148', '#DCCFB0', '#2B3148'],
+  [1, '#EBCF9F', '#3B3A4E', '#EBCF9F', '#3B3A4E'],
 ];
 const CLOUD_BODY = [-0.08, 0, 0.05, -0.1, 0.15, -0.28, 0.19, -0.5, 0.29, -0.6, 0.35, -0.46, 0.41, -0.86, 0.54, -1, 0.65, -0.84, 0.71, -0.58, 0.79, -0.7, 0.87, -0.4, 0.93, -0.14, 1.08, 0];
 const CLOUD_SHADE = [0.02, 0, 0.16, -0.16, 0.5, -0.12, 0.8, -0.2, 0.98, 0];
@@ -136,18 +150,18 @@ const OBSTACLE_FRAMES: Record<string, [number, number, number, number]> = {
   nullptr: [264, 518, 108, 72],
   'null-cursor': [374, 518, 39, 51],
 };
-const OBSTACLE_POOLS: Record<ObstacleKind, RunnerObstacleId[][]> = {
+const OBSTACLE_POOLS: Record<ObstacleKind, FieldObstacleId[][]> = {
   ground: [['college', 'bills', 'deadlines', 'bugs', 'dating'], ['merge', 'server', 'friday', 'legacy']],
   flying: [['email', 'meeting'], ['bsod', 'nullptr']],
 };
-const FLYER_PARTS: Partial<Record<RunnerObstacleId, [number, number, string, number, number, number, number, number]>> = {
+const FLYER_PARTS: Partial<Record<FieldObstacleId, [number, number, string, number, number, number, number, number]>> = {
   email: [28, 19, 'email-asa', 13, 1, -14, -10, 0],
   meeting: [34, 22, 'meeting-asa', 16, 4, -15, -8, 0],
   bsod: [30, 22, 'email-asa', 14, 3, -14, -10, 0],
   nullptr: [32, 20, 'meeting-asa', 9, 2, -15, -8, 6],
 };
 const CELEBRATION_COLORS = ['#E53935', '#FFD43B', '#2F9E44', '#228BE6', '#9C36B5', '#FF6B6B'];
-const OBSTACLE_SIZES: Record<RunnerObstacleId, [number, number, number, number]> = {
+const OBSTACLE_SIZES: Record<FieldObstacleId, [number, number, number, number]> = {
   college: [42, 38, 34, 32],
   bills: [30, 44, 24, 38],
   deadlines: [30, 48, 22, 42],
@@ -174,7 +188,6 @@ const RECORD_ACCENTS:Array<[number, number, CelebrationShape, string, number, nu
 ];
 const UNLOCK_EVENTS =['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'] as const;
 
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const mod = (value: number, size: number) => ((value % size) + size) % size;
 const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
@@ -183,22 +196,13 @@ const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
 const easeOutBack = (t: number) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const pingPong = (time: number, period: number) => 0.5 - 0.5 * Math.cos((2 * Math.PI * time) / period);
-const traceStar = (ctx: CanvasRenderingContext2D, x: number, y: number, outer: number, inner: number, points: number) => {
-  ctx.beginPath();
-  for (let i = 0; i < points * 2; i++) {
-    const a = (Math.PI * i) / points - Math.PI / 2;
-    const r = i % 2 ? inner : outer;
-    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-  }
-  ctx.closePath();
-};
 const stillPose = (key: SpriteKey): Pose => ({ key, sx: 1, sy: 1, rot: 0, dx: 0, dy: 0 });
 const cellHash = (x: number, y: number) =>
   (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(y), 19349663)) >>> 0;
 
 @Component({
   selector: 'app-runner-game',
-  imports: [CommonModule, RunnerNameComponent, RunnerLeaderboardComponent],
+  imports: [CommonModule, RunnerNameComponent, RunnerLeaderboardComponent, RunnerBossHudComponent, RunnerGoatComponent],
   templateUrl: './runner-game.html',
   styleUrl: './runner-game.css',
 })
@@ -218,8 +222,11 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   readonly best = signal(this.readBest());
   readonly obstacleHit = signal<RunnerObstacleId>('college');
   readonly isNewRecord = signal(false);
+  readonly goat = signal(false);
+  readonly goatLeader = signal<RankingEntry | null>(null);
   readonly isMuted = signal(false);
   readonly liveMessage = signal('');
+  readonly bossHud = signal<{ hp: number; max: number; level: number; lives: number; maxLives: number } | null>(null);
   readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   private frame = 0;
@@ -232,6 +239,21 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
   private lastTimestamp = 0;
   private elapsed = 0;
+  private readonly phases = new RunnerPhases();
+  private readonly skins = new RunnerSkins();
+  private readonly guardian = new RunnerGuardian(isDevMode());
+  private readonly scenery = new RunnerScenery();
+  private readonly tracks = new RunnerTracks(this.audio, undefined, isDevMode());
+  private boss: RunnerBoss | null = null;
+  private readonly bossAtlas = new RunnerBossAtlas();
+  private bossPending: 0 | 1 | 2 = 0;
+  private readonly devStart = readDevStart(window.location.search, isDevMode());
+  private devRun = false;
+  private readonly devGoat = readDevGoat(window.location.search, isDevMode());
+  private pointerDownAt = 0;
+  private muzzleFlash = 0;
+  private lives = 0;
+  private hurtAge = Number.POSITIVE_INFINITY;
   private runStartedAt = 0;
   private clock = 0;
   private idleTime = 0;
@@ -240,7 +262,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private playerY = 0;
   private velocityY = 0;
   private obstacles: Obstacle[] = [];
-  private lastObstacle: RunnerObstacleId | undefined;
+  private lastObstacle: FieldObstacleId | undefined;
   private lastCollision = 0;
   private focusFrame = 0;
   private previousPlayerY = 0;
@@ -294,21 +316,26 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     requestAnimationFrame(() => this.syncCanvasSize());
   };
   private readonly onVisibilityChange = () => {
+    this.tracks.setHidden(document.hidden);
     if (document.hidden) this.audio.stopMusic();
-    else if (this.gameState() === 'running' && !this.isMuted()) {
-      this.audio.startMusic(() => this.speed);
-    }
+    else if (this.gameState() === 'running') this.applyMusic();
   };
   private readonly onAudioUnlock = () => {
     if (this.isMuted()) return;
     this.audio.unlock();
-    if (this.gameState() === 'running' && !document.hidden && !this.audio.isMusicRunning()) {
-      this.audio.startMusic(() => this.speed);
+    if (this.gameState() === 'running' && !document.hidden && !this.tracks.active && !this.audio.isMusicRunning()) {
+      this.applyMusic();
     }
   };
 
   constructor() {
     this.isMuted.set(this.audio.isMuted());
+    this.tracks.setMuted(this.isMuted());
+    this.tracks.setHidden(document.hidden);
+    this.tracks.onEnded = (id) => {
+      if (id === 'gold') this.phases.endGold();
+    };
+    this.tracks.onFailed = () => this.applyMusic();
     effect(() => {
       this.language.text();
       if (this.gameState() !== 'running') this.draw();
@@ -396,10 +423,15 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   onCanvasPointerDown(event: PointerEvent) {
     event.preventDefault();
     if (!this.isMuted()) this.audio.unlock();
+    if (this.gameState() === 'running' && event.pointerType === 'mouse' && this.phases.isBossPhase) {
+      this.fire();
+      return;
+    }
     if (this.gameState() !== 'running' || event.pointerType === 'mouse') {
       this.jump();
       return;
     }
+    this.pointerDownAt = performance.now();
     this.pointerStartX = event.clientX;
     this.pointerStartY = event.clientY;
     this.activePointerId = event.pointerId;
@@ -437,7 +469,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.activePointerId = undefined;
     this.gestureAction = 'none';
     if (action === 'duck') this.stopDuck();
-    else if (action === 'none' && this.gameState() === 'running') this.jump();
+    else if (action === 'none' && this.gameState() === 'running') {
+      if (!this.phases.isBossPhase) this.jump();
+      else if (performance.now() - this.pointerDownAt <= TAP_MAX_MS) this.fire();
+    }
   }
 
   onCanvasPointerCancel(event: PointerEvent) {
@@ -460,19 +495,35 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     if (muted) this.audio.playClick();
     this.isMuted.set(muted);
     this.audio.setMuted(muted);
+    this.tracks.setMuted(muted);
     if (muted) this.audio.stopMusic();
     else {
       this.audio.unlock();
       this.audio.playClick();
-      if (this.gameState() === 'running' && !document.hidden) {
-        this.audio.startMusic(() => this.speed);
-      }
+      if (this.gameState() === 'running' && !document.hidden) this.applyMusic();
     }
     this.gameWindow?.nativeElement.focus();
   }
 
   stopDuck() {
     this.isDucking.set(false);
+  }
+
+  fire() {
+    const boss = this.boss;
+    if (this.gameState() !== 'running' || !boss?.fighting) return false;
+    const ducking = this.isDucking() && this.playerY === 0;
+    const [x, y] = ducking ? [PLAYER_X + 34, GROUND - 45] : [PLAYER_X + 40, GROUND - 48 + this.playerY];
+    if (!boss.shoot(x, y)) return false;
+    this.muzzleFlash = 0.07;
+    this.audio.playShoot();
+    return true;
+  }
+
+  finishGoat() {
+    if (!this.goat()) return;
+    this.goat.set(false);
+    this.lastCollision = performance.now();
   }
 
   restart() {
@@ -494,7 +545,17 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (this.gameState() === 'name') return;
+    if (this.goat()) {
+      event.preventDefault();
+      this.finishGoat();
+      return;
+    }
     if (!this.isMuted()) this.audio.unlock();
+    if (key === 'KeyF') {
+      event.preventDefault();
+      this.fire();
+      return;
+    }
     if (['Space', 'ArrowUp', 'KeyW'].includes(key)) {
       event.preventDefault();
       this.jump();
@@ -547,6 +608,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     }
     this.celestial.clear();
     this.skyGradient = undefined;
+    this.boss?.resize(this.viewWidth);
     this.draw();
   }
 
@@ -603,6 +665,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.gameState.set('running');
     this.isDucking.set(false);
     this.isNewRecord.set(false);
+    this.goat.set(false);
+    this.goatLeader.set(null);
     this.score.set(0);
     this.nightMix = 0;
     this.nightTarget = 0;
@@ -628,9 +692,29 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.consecutiveFlying = 0;
     this.nextKind = undefined;
     this.callout = undefined;
+    this.phases.reset();
+    this.boss = null;
+    this.bossPending = 0;
+    this.bossHud.set(null);
+    this.guardian.reset();
+    this.scenery.reset();
+    this.tracks.stop(0);
+    this.muzzleFlash = 0;
+    this.lives = 0;
+    this.hurtAge = Number.POSITIVE_INFINITY;
+    this.devRun = this.devStart > 0 || this.devGoat;
+    if (this.devStart > 0) {
+      this.elapsed = elapsedForScore(this.devStart);
+      this.score.set(scoreAfter(this.elapsed));
+      if (this.devStart >= PRELOAD2_SCORE) {
+        this.phases.skipToSilver();
+        this.handlePhaseEvent('preload1');
+      }
+    }
     this.resetTouchAndDuck();
     this.liveMessage.set(this.copy().liveStarted);
-    if (!this.isMuted() && !document.hidden) this.audio.startMusic(() => this.speed);
+    this.audio.stopMusic();
+    this.applyMusic();
     this.lastTimestamp = 0;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame((time) => this.tick(time));
@@ -647,7 +731,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
 
   private tick(timestamp: number) {
     if (this.gameState() !== 'running') return;
-    const dt = Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05);
+    const realDt = Math.max(0, Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05));
+    const dt = realDt * this.phases.timeScale;
     this.lastTimestamp = timestamp;
     this.elapsed += dt;
     this.clock += dt;
@@ -686,6 +771,8 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.updatePose(dt);
     this.moveObstacles(dt);
     if (this.gameState() !== 'running') return;
+    this.updateBattle(realDt, dt);
+    if (this.gameState() !== 'running') return;
     this.draw();
     this.frame = requestAnimationFrame((next) => this.tick(next));
   }
@@ -723,7 +810,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.frame = 0;
     const state = this.gameState();
     if (state === 'running') return;
-    const dt = Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((timestamp - (this.lastTimestamp || timestamp)) / 1000, 0.05));
     this.lastTimestamp = timestamp;
     if (state === 'ready' || state === 'name') {
       this.clock += dt;
@@ -748,14 +835,17 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.obstacles.forEach((obstacle) => (obstacle.x -= this.speed * dt));
     this.obstacles = this.obstacles.filter((obstacle) => obstacle.x > -90);
     const last = this.obstacles[this.obstacles.length - 1];
-    if (!last) {
+    if (!this.phases.spawnsObstacles) {
+      this.nextKind = undefined;
+    } else if (!last) {
       this.spawnObstacle('ground');
     } else {
       this.nextKind ??= this.chooseObstacleKind();
-      const gap =
+      const base =
         last.kind !== this.nextKind
           ? Math.max(280, this.speed * 1.12)
           : Math.max(230, this.speed * 0.95);
+      const gap = this.phases.phase === 'boss2' ? base * BOSS2_GAP_FACTOR : base;
       if (last.x < this.viewWidth - gap) {
         this.spawnObstacle(this.nextKind);
         this.nextKind = undefined;
@@ -769,7 +859,116 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private updateBattle(realDt: number, dt: number) {
+    this.muzzleFlash = Math.max(0, this.muzzleFlash - realDt);
+    this.hurtAge += realDt;
+    for (const event of this.phases.update(realDt, this.score())) this.handlePhaseEvent(event);
+    if (this.bossPending && !this.phases.smoking && (this.bossPending === 2 || !this.obstacles.length)) {
+      this.boss = new RunnerBoss(this.bossPending, this.viewWidth);
+      this.lives = BOSS_LIVES[this.bossPending];
+      this.hurtAge = Number.POSITIVE_INFINITY;
+      this.bossPending = 0;
+      this.syncBossHud();
+      this.liveMessage.set(this.copy().liveBoss);
+    }
+    const boss = this.boss;
+    if (boss) {
+      const result = boss.update(dt, (arrival) => this.obstacleArrives(arrival));
+      if (result.fired) this.audio.playBossShot();
+      if (result.hits) {
+        this.audio.playBossHit();
+        this.syncBossHud();
+      }
+      if (result.defeated) {
+        this.audio.playBossExplode();
+        this.phases.bossDefeated();
+        this.liveMessage.set(this.copy().liveBossDown);
+      }
+      if (boss.state === 'gone') {
+        this.boss = null;
+        this.bossHud.set(null);
+      } else {
+        const shot = boss.hitPlayer(this.playerBox());
+        if (shot && this.hurtAge >= HURT_GRACE) {
+          this.lives--;
+          if (this.lives <= 0) {
+            this.endGame('laser');
+            return;
+          }
+          boss.shots = boss.shots.filter((item) => item !== shot);
+          this.hurtAge = 0;
+          this.audio.playHurt();
+          this.liveMessage.set(this.copy().liveHurt);
+          this.syncBossHud();
+        }
+      }
+    }
+    this.guardian.setVisible(this.phases.hasGuardian);
+    this.guardian.update(realDt);
+    this.scenery.setActive(this.phases.phase === 'silver' || this.phases.phase === 'gold');
+    this.scenery.update(realDt);
+  }
+
+  private handlePhaseEvent(event: PhaseEvent) {
+    if (event === 'preload1' || event === 'boss1') {
+      this.skins.load('armor');
+      this.skins.load('silver');
+      this.guardian.load();
+      this.scenery.load();
+      this.tracks.preload('silver');
+      this.bossAtlas.load();
+    }
+    if (event === 'preload2' || event === 'boss2') {
+      this.skins.load('gold');
+      this.tracks.preload('gold');
+    }
+    if (event === 'preload1' || event === 'preload2') return;
+    this.audio.playSmoke();
+    if (event === 'boss1' || event === 'boss2') this.bossPending = event === 'boss1' ? 1 : 2;
+    if (event === 'silver' || event === 'gold') this.audio.playShine();
+    this.applyMusic();
+  }
+
+  private applyMusic() {
+    const music = this.phases.music;
+    if (music === 'silver' || music === 'gold') {
+      if (this.tracks.current === music) return;
+      if (this.tracks.play(music)) {
+        this.audio.fadeOutMusic();
+        return;
+      }
+      if (music === 'gold') this.phases.goldLimit = GOLD_FALLBACK_SECONDS;
+    } else if (this.tracks.active) {
+      this.tracks.stop();
+    }
+    const style = music === 'dark' ? 'dark' : 'normal';
+    const changed = this.audio.getMusicStyle() !== style;
+    this.audio.setMusicStyle(style);
+    if (this.isMuted() || document.hidden || this.gameState() !== 'running') return;
+    if (changed || !this.audio.isMusicRunning()) this.audio.startMusic(() => this.speed);
+  }
+
+  private syncBossHud() {
+    const boss = this.boss;
+    this.bossHud.set(boss ? { hp: boss.hp, max: boss.maxHp, level: boss.level, lives: this.lives, maxLives: BOSS_LIVES[boss.level] } : null);
+  }
+
+  private obstacleArrives(arrival: number) {
+    return this.obstacles.some((obstacle) => Math.abs((obstacle.x + obstacle.width / 2 - PLAYER_X) / this.speed - arrival) < 0.45);
+  }
+
+  private playerBox(): HitBox {
+    const ducking = this.isDucking() && this.playerY === 0;
+    return {
+      left: PLAYER_X - (ducking ? 14 : 10),
+      right: PLAYER_X + (ducking ? 16 : 10),
+      top: (ducking ? GROUND - 52 : GROUND - 64) + this.playerY,
+      bottom: GROUND + this.playerY,
+    };
+  }
+
   private chooseObstacleKind(): ObstacleKind {
+    if (this.phases.phase === 'boss2') return 'ground';
     const unlocked = this.score() >= 60 || this.spawnCount >= 3;
     if (unlocked && this.consecutiveFlying < 2 && Math.random() < 0.3) return 'flying';
     return 'ground';
@@ -827,15 +1026,26 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.lastCollision = performance.now();
     this.gameoverAge = this.reducedMotion ? GAMEOVER_ANIMATION : 0;
     this.obstacleHit.set(id);
+    this.tracks.stop(0.6);
+    this.bossHud.set(null);
     this.isNewRecord.set(this.score() > this.best());
+    const leads = isNewLeader(this.score(), this.ranking.state(), this.ranking.top());
+    let sent = false;
     if (this.isNewRecord()) {
       this.best.set(this.score());
       try {
         localStorage.setItem(STORAGE_KEY, String(this.score()));
       } catch {}
+      if (!this.devRun) sent = this.ranking.submit(this.score(), (performance.now() - this.runStartedAt) / 1000);
+    }
+    const goat = this.devGoat || (sent && leads);
+    if (goat) {
+      this.goatLeader.set({ id: this.ranking.playerId, name: this.ranking.name() || this.copy().rankingYou, score: this.score() });
+      this.goat.set(true);
+      this.audio.playGoat();
+    } else if (this.isNewRecord()) {
       if (!this.reducedMotion) this.startCelebration();
       this.audio.playNewRecord();
-      this.ranking.submit(this.score(), (performance.now() - this.runStartedAt) / 1000);
     } else {
       this.audio.playGameOver();
     }
@@ -844,7 +1054,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const copy = this.copy();
     const announcement = `${copy.liveGameOverPrefix} ${this.score()}. ${copy.liveBestPrefix} ${this.best()}.`;
     this.liveMessage.set(
-      this.isNewRecord() ? `${announcement} ${copy.liveNewRecord}` : announcement,
+      goat ? `${copy.liveGoat} ${announcement}` : this.isNewRecord() ? `${announcement} ${copy.liveNewRecord}` : announcement,
     );
     this.updatePose(0);
     this.draw();
@@ -878,6 +1088,12 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.audio.pauseSession();
+    this.audio.setMusicStyle('normal');
+    this.tracks.dispose();
+    this.guardian.dispose();
+    this.scenery.dispose();
+    this.skins.dispose();
+    this.bossAtlas.dispose();
     this.ranking.disconnect();
   }
 
@@ -1023,6 +1239,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.lineCap = 'round';
     ctx.clearRect(0, 0, this.viewWidth, this.logicalHeight);
     this.drawSky(ctx, streetY, mix);
+    this.scenery.drawSky(ctx, this.viewWidth, streetY, mix, this.scenery.mix);
     if (mix > 0.01) this.drawStars(ctx, streetY, mix);
     this.drawCelestialBody(ctx, streetY, mix);
     if (this.viewWidth < WIDTH) this.drawClouds(ctx, streetY, mix, true);
@@ -1032,12 +1249,25 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       this.drawClouds(ctx, streetY, mix, false);
       this.drawClouds(ctx, streetY, mix, true);
     }
-    BACKDROP_LAYERS.forEach((layer) => this.drawBand(ctx, layer, mix));
+    this.drawBackdrop(ctx, mix);
     this.drawSpeedLines(ctx);
     this.drawContactShadows(ctx, mix);
     this.obstacles.forEach((obstacle) => this.drawObstacle(ctx, obstacle, mix));
+    this.boss?.draw(ctx, this.bossAtlas.atlas, mix, this.reducedMotion);
     this.drawDust(ctx, mix);
+    const hurt = this.hurtAge < HURT_GRACE;
+    if (hurt) {
+      ctx.save();
+      ctx.globalAlpha = this.reducedMotion || Math.floor(this.hurtAge * 12) % 2 ? 0.55 : 0.2;
+    }
     this.drawPlayer(ctx);
+    if (hurt) ctx.restore();
+    const head = GROUND + this.playerY - (this.isDucking() && this.playerY === 0 ? GUARDIAN_HEAD.ducking : GUARDIAN_HEAD.standing);
+    this.guardian.draw(ctx, NECK_X - 4, head, GROUND + this.playerY, this.reducedMotion);
+    if (this.muzzleFlash > 0) this.drawMuzzleFlash(ctx);
+    if (this.phases.smoking) {
+      drawSmoke(ctx, NECK_X - 4, GROUND - 22 + this.playerY, this.phases.smokeAge / SMOKE_DURATION, mix > 0.5);
+    }
     this.drawCallout(ctx);
     ctx.restore();
     this.drawCelebration(ctx);
@@ -1116,23 +1346,19 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const t = tile.getContext('2d');
     if (t) {
       t.setTransform(scale, 0, 0, scale, (size * scale) / 2, (size * scale) / 2);
-      t.lineWidth = 1;
+      t.lineWidth = 1.3;
       t.lineJoin = 'round';
       const r = radius;
       if (name === 'halo' || name === 'moon') {
         const sun = name === 'halo';
-        const halo = t.createRadialGradient(0, 0, (sun ? 1.1 : 1.05) * r, 0, 0, (sun ? 2.4 : 2.2) * r);
-        halo.addColorStop(0, sun ? 'rgba(255, 246, 200, 0.55)' : 'rgba(243, 231, 176, 0.4)');
-        halo.addColorStop(1, 'rgba(255, 246, 200, 0)');
-        t.fillStyle = halo;
-        t.fillRect(-size / 2, -size / 2, size, size);
+        t.fillStyle = sun ? 'rgba(255, 226, 170, 0.24)' : 'rgba(243, 222, 170, 0.16)';
+        t.beginPath();
+        t.arc(0, 0, (sun ? 2.1 : 1.6) * r, 0, Math.PI * 2);
+        t.fill();
       }
       if (name === 'rays') {
-        const fill = t.createRadialGradient(0, 0, r, 0, 0, 1.85 * r);
-        fill.addColorStop(0, '#FFC93C');
-        fill.addColorStop(1, '#F59A1F');
-        t.fillStyle = fill;
-        t.strokeStyle = '#C7741C';
+        t.fillStyle = '#F2B65E';
+        t.strokeStyle = '#7A5230';
         t.beginPath();
         for (let ray = 0; ray < 16; ray++) {
           const angle = (ray * Math.PI) / 8;
@@ -1153,16 +1379,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       if (name === 'disc') {
         t.beginPath();
         t.arc(0, 0, r, 0, Math.PI * 2);
-        t.fillStyle = '#F2B32E';
+        t.fillStyle = '#EFA54E';
         t.fill();
         t.save();
         t.clip();
-        t.fillStyle = '#FDD74A';
+        t.fillStyle = '#FAD089';
         t.beginPath();
         t.arc(-0.12 * r, -0.12 * r, r, 0, Math.PI * 2);
         t.fill();
         t.restore();
-        t.strokeStyle = '#C7741C';
+        t.strokeStyle = '#7A5230';
         t.beginPath();
         t.arc(0, 0, r, 0, Math.PI * 2);
         t.stroke();
@@ -1188,7 +1414,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
           t.fill();
         }
         t.restore();
-        t.strokeStyle = '#C9B77A';
+        t.strokeStyle = '#3A3548';
         t.beginPath();
         t.arc(0, 0, r, 0, Math.PI * 2);
         t.stroke();
@@ -1229,9 +1455,9 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     const clouds = portrait ? PORTRAIT_CLOUDS : near ? NEAR_CLOUDS : FAR_CLOUDS;
     const cycle = portrait ? this.viewWidth + 120 : 900;
     const shift = this.reducedMotion ? 0 : this.distance * (near ? 0.07 : 0.03) + this.clock * (near ? 7 : 4);
-    const fill = this.lerpColor('#FFFAEC', '#455385', mix);
-    const shade = this.lerpColor('#C8DFEE', '#393D6C', mix);
-    const line = this.lerpColor('#4D718A', '#151838', mix);
+    const fill = this.lerpColor('#F3E5CC', '#2E364C', mix);
+    const shade = this.lerpColor('#D8BE9C', '#222839', mix);
+    const line = this.lerpColor('#5A463C', '#0B0D16', mix);
     ctx.save();
     ctx.lineJoin = 'miter';
     ctx.miterLimit = 3;
@@ -1250,7 +1476,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.strokeStyle = line;
-      ctx.lineWidth = portrait ? 1.5 : 1.25;
+      ctx.lineWidth = portrait ? 1.2 : 1;
       ctx.stroke();
       path(CLOUD_SHADE);
       ctx.fillStyle = shade;
@@ -1266,13 +1492,30 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     ctx.restore();
   }
 
-  private drawBand(ctx: CanvasRenderingContext2D, [name, factor, top, width, height, day, night]: BackdropLayer, mix: number) {
+  private drawBackdrop(ctx: CanvasRenderingContext2D, mix: number) {
+    const utopia = this.scenery.mix;
+    BACKDROP_LAYERS.forEach((layer) => {
+      const opaque = layer[5] !== '';
+      if (utopia < 1) this.drawBand(ctx, layer, mix, opaque ? 1 : 1 - utopia);
+    });
+    if (utopia <= 0) return;
+    const source = (key: string) => this.scenery.image(key);
+    UTOPIA_BANDS.forEach((layer) => this.drawBand(ctx, layer, mix, utopia, source));
+  }
+
+  private drawBand(
+    ctx: CanvasRenderingContext2D,
+    [name, factor, top, width, height, day, night]: BackdropLayer,
+    mix: number,
+    alpha = 1,
+    source = (key: string): HTMLImageElement | undefined => this.backdrop[key],
+  ) {
     const scale = (this.canvas?.nativeElement.width ?? WIDTH) / this.viewWidth;
     const shift = mod(this.scroll(factor), width);
-    for (const [phase, alpha] of [['dia', mix < 1 ? 1 : 0], ['noite', mix]] as const) {
-      if (alpha <= 0) continue;
-      const img = this.backdrop[`${name}-${phase}`];
-      ctx.globalAlpha = alpha;
+    for (const [phase, layerAlpha] of [['dia', mix < 1 ? 1 : 0], ['noite', mix]] as const) {
+      if (layerAlpha <= 0 || alpha <= 0) continue;
+      const img = source(`${name}-${phase}`);
+      ctx.globalAlpha = layerAlpha * alpha;
       if (!img) {
         if (day) {
           ctx.fillStyle = phase === 'dia' ? day : night;
@@ -1652,15 +1895,45 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   }
 
   private drawSpritePose(ctx: CanvasRenderingContext2D, pose: Pose, bottom: number) {
-    const img = this.sprites[pose.key];
+    const skin = this.phases.skin;
+    const frame = skin === 'normal' ? undefined : this.skins.frame(skin, pose.key);
+    const img = frame?.img ?? this.sprites[pose.key];
     if (!img) return;
-    const w = img.naturalWidth * SPRITE_SCALE;
-    const h = img.naturalHeight * SPRITE_SCALE;
+    const h = frame ? frame.height : img.naturalHeight * SPRITE_SCALE;
+    const w = frame ? (img.naturalWidth / img.naturalHeight) * h : img.naturalWidth * SPRITE_SCALE;
+    const x = 2 - w * (frame ? frame.anchor : SPRITE_ANCHOR[pose.key]);
     ctx.save();
     ctx.translate(NECK_X - 2 + pose.dx, bottom);
     ctx.rotate(pose.rot);
     ctx.scale(pose.sx, pose.sy);
-    ctx.drawImage(img, 2 - w * SPRITE_ANCHOR[pose.key], -h, w, h);
+    ctx.drawImage(img, x, -h, w, h);
+    const shine = this.phases.shineAge / SHINE_DURATION;
+    if (frame && isMetallic(skin) && shine < 1 && !this.reducedMotion) {
+      const band = x - 14 + (w + 28) * shine;
+      ctx.beginPath();
+      ctx.moveTo(band, -h);
+      ctx.lineTo(band + 10, -h);
+      ctx.lineTo(band - 8, 0);
+      ctx.lineTo(band - 18, 0);
+      ctx.closePath();
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.8 * Math.sin(Math.PI * shine);
+      ctx.drawImage(img, x, -h, w, h);
+    }
+    ctx.restore();
+  }
+
+  private drawMuzzleFlash(ctx: CanvasRenderingContext2D) {
+    const ducking = this.isDucking() && this.playerY === 0;
+    const [x, y] = ducking ? [PLAYER_X + 34, GROUND - 45] : [PLAYER_X + 40, GROUND - 48 + this.playerY];
+    ctx.save();
+    ctx.fillStyle = '#FFE27A';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    traceStar(ctx, x + 3, y, 6, 2.6, 6);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 

@@ -1,0 +1,24 @@
+<div class="boss-hud">
+  <div class="boss-head">
+    <span class="boss-name">{{ copy().bossName }} <span class="boss-level">v{{ level() }}</span></span>
+    <span class="boss-value">{{ percent() }}%</span>
+  </div>
+  <div
+    class="boss-bar"
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="percent()"
+    [attr.aria-label]="copy().bossHealth"
+  >
+    <i [style.width.%]="percent()" [class.is-low]="percent() <= 33"></i>
+  </div>
+  @if (maxLives()) {
+    <span class="boss-lives" role="img" [attr.aria-label]="copy().bossLives + ': ' + lives() + '/' + maxLives()">
+      @for (full of hearts(); track $index) {
+        <i [class.is-lost]="!full" aria-hidden="true"></i>
+      }
+    </span>
+  }
+  <span class="boss-hint">{{ copy().bossHint }}</span>
+</div>

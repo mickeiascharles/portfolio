@@ -79,6 +79,13 @@ describe('runner ranking validation', () => {
     expect(isPlausibleScore(0, 10)).toBeFalse();
   });
 
+  it('keeps a full boss run under the ceiling because slow motion only slows the score', () => {
+    const wallSeconds = 300;
+    const gameSeconds = wallSeconds - 2 * 0.9 * (1 - 0.35);
+    expect(isPlausibleScore(scoreAfter(gameSeconds), wallSeconds)).toBeTrue();
+    expect(scoreAfter(gameSeconds)).toBeGreaterThan(2900);
+  });
+
   it('skips Firebase entirely while no config exists', async () => {
     expect(await loadFirestoreBackend(null)).toBeNull();
   });

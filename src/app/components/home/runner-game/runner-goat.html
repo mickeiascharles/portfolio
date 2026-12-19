@@ -1,0 +1,22 @@
+<div class="goat" role="alertdialog" aria-labelledby="runner-goat-title" aria-describedby="runner-goat-sub" [style.--concrete]="texture">
+  <div class="goat-poster" aria-hidden="true">
+    <div class="goat-sheet"><i class="goat-rays"></i></div>
+  </div>
+  @for (piece of confetti; track $index) {
+    <i class="goat-confetti" aria-hidden="true" [style.left]="piece.x" [style.background-color]="piece.color" [style.animation-delay]="piece.delay" [style.--spin]="piece.spin"></i>
+  }
+  @if (!imageFailed()) {
+    <div class="goat-rider" aria-hidden="true">
+      <i class="goat-flash"></i>
+      <img class="goat-img" [src]="image" alt="" decoding="async" (error)="imageFailed.set(true)" />
+      <i class="goat-glint" [style.--art]="'url(' + image + ')'"></i>
+      <i class="goat-dust is-trail"></i>
+      <i class="goat-dust is-brake"></i>
+    </div>
+  }
+  <div class="goat-copy">
+    <strong class="goat-title" id="runner-goat-title">{{ copy().goatTitle }}</strong>
+    <span class="goat-sub" id="runner-goat-sub">{{ copy().goatSubtitle }}</span>
+    <span class="goat-skip">{{ copy().goatSkip }}</span>
+  </div>
+</div>

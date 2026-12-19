@@ -15,7 +15,8 @@ export type RunnerObstacleId =
   | 'friday'
   | 'legacy'
   | 'bsod'
-  | 'nullptr';
+  | 'nullptr'
+  | 'laser';
 
 type RunnerGameCopy = {
   windowTitle: string;
@@ -47,6 +48,18 @@ type RunnerGameCopy = {
   rankingEmpty: string;
   rankingPosition: string;
   rankingYou: string;
+  bossName: string;
+  bossHealth: string;
+  bossHint: string;
+  bossLives: string;
+  liveHurt: string;
+  liveBoss: string;
+  liveBossDown: string;
+  liveGoat: string;
+  goatTitle: string;
+  goatSubtitle: string;
+  goatSkip: string;
+  rankingLeader: string;
   obstacles: Record<RunnerObstacleId, string>;
 };
 
@@ -253,6 +266,18 @@ const translations: Record<LanguageCode, SiteCopy> = {
         rankingEmpty: 'NINGUÉM NO RANKING AINDA',
         rankingPosition: 'SUA POSIÇÃO',
         rankingYou: 'você',
+        bossName: 'BUG-9000',
+        bossHealth: 'Vida do chefe',
+        bossHint: 'CLIQUE / TOQUE / F: ATIRAR',
+        bossLives: 'Vidas',
+        liveHurt: 'Você foi atingido! Perdeu uma vida.',
+        liveBoss: 'Chefe à vista! Clique, toque ou aperte F para atirar.',
+        liveBossDown: 'Chefe derrotado!',
+        liveGoat: 'GOAT! Você é o novo 1º lugar do ranking global.',
+        goatTitle: 'GOAT!',
+        goatSubtitle: 'NOVO 1º LUGAR DO RANKING GLOBAL',
+        goatSkip: 'Clique, toque ou aperte uma tecla para ver o ranking',
+        rankingLeader: 'Novo 1º lugar',
         obstacles: {
           college: 'FACULDADE',
           bills: 'CONTAS',
@@ -267,6 +292,7 @@ const translations: Record<LanguageCode, SiteCopy> = {
           legacy: 'CÓDIGO LEGADO',
           bsod: 'TELA AZUL',
           nullptr: 'NULL POINTER',
+          laser: 'TIRO DO ROBÔ',
         },
       },
       characterAlt: 'Ilustração Mickeias',
@@ -868,6 +894,18 @@ int main(void) {
         rankingEmpty: 'NO SCORES YET',
         rankingPosition: 'YOUR RANK',
         rankingYou: 'you',
+        bossName: 'BUG-9000',
+        bossHealth: 'Boss health',
+        bossHint: 'CLICK / TAP / F: SHOOT',
+        bossLives: 'Lives',
+        liveHurt: 'You got hit! One life lost.',
+        liveBoss: 'Boss incoming! Click, tap or press F to shoot.',
+        liveBossDown: 'Boss defeated!',
+        liveGoat: 'GOAT! You are the new #1 on the global ranking.',
+        goatTitle: 'GOAT!',
+        goatSubtitle: 'NEW #1 ON THE GLOBAL RANKING',
+        goatSkip: 'Click, tap or press a key to see the ranking',
+        rankingLeader: 'New #1',
         obstacles: {
           college: 'COLLEGE',
           bills: 'BILLS',
@@ -882,6 +920,7 @@ int main(void) {
           legacy: 'LEGACY CODE',
           bsod: 'BLUE SCREEN',
           nullptr: 'NULL POINTER',
+          laser: 'ROBOT LASER',
         },
       },
       characterAlt: 'Mickeias illustration',

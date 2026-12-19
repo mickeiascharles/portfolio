@@ -1,0 +1,304 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: block;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.goat {
+  --ink: #111114;
+  --red: #d63b2f;
+  --white: #f5f1e8;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 28px);
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  background: rgba(17, 17, 20, 0.8);
+  animation: goat-fade 0.3s ease-out both, goat-quake 0.36s linear 0.45s;
+}
+
+.goat-poster {
+  position: absolute;
+  inset: 5% 3%;
+  rotate: -1deg;
+  animation: goat-slap 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.goat-sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 55%, #b5b2aa, #8e8c86 70%);
+  border: 4px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+.goat-sheet::after,
+.goat-rays {
+  position: absolute;
+}
+
+.goat-sheet::after {
+  content: '';
+  inset: 0;
+  background: var(--concrete) 0 0 / 256px;
+  mix-blend-mode: multiply;
+}
+
+.goat-rays {
+  left: 50%;
+  top: 55%;
+  width: 160vmax;
+  height: 160vmax;
+  margin: -80vmax 0 0 -80vmax;
+  background: repeating-conic-gradient(rgba(214, 59, 47, 0.85) 0 8deg, transparent 8deg 14deg, rgba(245, 241, 232, 0.5) 14deg 18deg, transparent 18deg 24deg);
+  animation: goat-spin 14s linear infinite;
+}
+
+.goat-confetti {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 12px;
+  border: 1.5px solid var(--ink);
+  animation: goat-fall 2.4s ease-in infinite both;
+}
+
+.goat-rider {
+  position: relative;
+  height: min(78%, 300px);
+  aspect-ratio: 640 / 623;
+  flex: none;
+  animation: goat-run 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both, goat-gallop 0.15s ease-in-out 3, goat-brake 0.4s ease-out 0.45s;
+  transform-origin: 70% 100%;
+}
+
+.goat-img,
+.goat-glint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.goat-img {
+  filter: drop-shadow(6px 6px 0 rgba(17, 17, 20, 0.55));
+}
+
+.goat-glint {
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.7) 48%, transparent 58%) 0 0 / 300% 100% no-repeat;
+  mix-blend-mode: soft-light;
+  -webkit-mask: var(--art) center / contain no-repeat;
+  mask: var(--art) center / contain no-repeat;
+  animation: goat-sweep 1.6s ease-in-out 0.9s infinite;
+}
+
+.goat-flash {
+  position: absolute;
+  inset: -30% -40%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.9), rgba(214, 59, 47, 0) 62%);
+  opacity: 0;
+  animation: goat-flash 0.7s ease-out 0.45s both;
+}
+
+.goat-dust {
+  position: absolute;
+  bottom: -4%;
+  width: 34%;
+  height: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 45%, #e9e4da 40%, #a9a49a 70%, transparent 72%);
+  opacity: 0;
+}
+
+.goat-dust.is-trail {
+  left: -8%;
+  --dir: -1;
+  animation: goat-dust 0.3s ease-out 3, goat-dust 0.8s ease-out 0.45s both;
+}
+
+.goat-dust.is-brake {
+  right: -10%;
+  --dir: 1;
+  animation: goat-dust 0.8s ease-out 0.45s both;
+}
+
+.goat-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--white);
+}
+
+.goat-title {
+  font-size: clamp(2.6rem, 11vw, 5.4rem);
+  font-weight: 900;
+  line-height: 0.95;
+  color: var(--red);
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+  filter: drop-shadow(3px 0 0 var(--white)) drop-shadow(-3px 0 0 var(--white)) drop-shadow(0 3px 0 var(--white)) drop-shadow(0 -3px 0 var(--white)) drop-shadow(6px 6px 0 var(--ink));
+  rotate: -4deg;
+  animation: goat-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) 0.55s both, goat-shake 0.4s ease-in-out 1.05s 2;
+}
+
+.goat-sub,
+.goat-skip {
+  padding: 4px 12px;
+  font-weight: 800;
+  border: 3px solid var(--ink);
+}
+
+.goat-sub {
+  font-size: clamp(0.72rem, 2.4vw, 1rem);
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: var(--white);
+  box-shadow: 4px 4px 0 var(--red);
+  rotate: 2deg;
+  animation: goat-fade 0.4s ease-out 0.8s both;
+}
+
+.goat-skip {
+  padding: 1px 8px;
+  font-size: 0.68rem;
+  border-width: 2px;
+  background: var(--ink);
+  animation: goat-fade 0.4s ease-out 1.4s both;
+}
+
+@media (max-width: 520px) {
+  .goat {
+    flex-direction: column;
+  }
+
+  .goat-rider {
+    height: auto;
+    width: min(86%, 300px);
+  }
+}
+
+@keyframes goat-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes goat-slap {
+  from {
+    opacity: 0;
+    transform: scale(1.15) rotate(-4deg);
+  }
+}
+
+@keyframes goat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes goat-fall {
+  to {
+    transform: translateY(110vh) rotate(var(--spin));
+  }
+}
+
+@keyframes goat-run {
+  from {
+    translate: -120vw 0;
+  }
+}
+
+@keyframes goat-gallop {
+  50% {
+    transform: translateY(-9%) rotate(-3deg);
+  }
+}
+
+@keyframes goat-brake {
+  35% {
+    rotate: -7deg;
+    translate: 4% 0;
+  }
+  70% {
+    rotate: 2deg;
+  }
+}
+
+@keyframes goat-quake {
+  20% {
+    transform: translate(-6px, 4px);
+  }
+  45% {
+    transform: translate(5px, -3px);
+  }
+  70% {
+    transform: translate(-3px, 2px);
+  }
+}
+
+@keyframes goat-flash {
+  25% {
+    opacity: 1;
+  }
+}
+
+@keyframes goat-dust {
+  20% {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--dir) * 60%)) scale(1.5, 1.2);
+  }
+}
+
+@keyframes goat-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@keyframes goat-pop {
+  from {
+    transform: scale(0.1) rotate(-8deg);
+    opacity: 0;
+  }
+}
+
+@keyframes goat-shake {
+  25% {
+    transform: translate(-3px, 1px) rotate(-2deg);
+  }
+  75% {
+    transform: translate(3px, -1px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goat *,
+  .goat {
+    animation: none !important;
+  }
+
+  .goat-confetti,
+  .goat-rays,
+  .goat-dust,
+  .goat-flash,
+  .goat-glint {
+    display: none;
+  }
+}

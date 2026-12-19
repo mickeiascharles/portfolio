@@ -8,7 +8,13 @@ const CHORDS: Array<[number, number]> = [[0, 3], [8, 4], [5, 3], [7, 4]];
 const LEAD_A: number[][] = [[0, 7], [3, 10], [6, 12], [8, 10], [11, 15], [14, 12]];
 const LEAD_B: number[][] = [[0, 12], [2, 10], [4, 8], [7, 7], [10, 8], [12, 3], [14, 5]];
 const BASS: number[][] = [[0, 5.2, 0], [6, 2.2, 0], [10, 3.4, 12]];
+const DARK_ROOTS = [0, 1, 0, -2];
+const DARK_BASS = [0, 0, 12, 0, 0, 1, 0, 12, 0, 0, 13, 0, 0, 1, 7, 6];
+const DARK_KICKS = [0, 3, 6, 10, 11];
+const DARK_SIREN: number[][] = [[0, 25], [4, 24], [8, 25], [12, 18]];
+const TRACK_GAIN = 0.9;
 const hz = (semitones: number) => ROOT * Math.pow(2, semitones / 12);
+export type MusicStyle = 'normal' | 'dark';
 type Tone = {
   type: OscillatorType;
   f: number;
@@ -25,6 +31,49 @@ type Tone = {
   music?: boolean;
 };
 type Noise = { at: number; dur: number; gain: number; type: BiquadFilterType; f: number; to?: number; q?: number; out?: AudioNode; music?: boolean; attack?: number };
+const GOAT_FANFARE: Array<[number, number, number]> = [
+  [0, 392, 0.09],
+  [0.1, 523.3, 0.09],
+  [0.2, 659.3, 0.09],
+  [0.3, 784, 0.24],
+  [0.6, 659.3, 0.09],
+  [0.7, 784, 0.09],
+  [0.8, 1046.5, 0.4],
+  [2.1, 784, 0.09],
+  [2.2, 880, 0.09],
+];
+const GOAT_CHORD = [523.3, 659.3, 784];
+const GOAT_IMPACT = 0.45;
+const ADLIB_AT = 1.22;
+const ADLIB_GAIN = 0.55;
+const ADLIB_ECHO = 0.19;
+type Syllable = { at: number; dur: number; release: number; pitch: Array<[number, number]>; vowels: Array<[number, number, number, number]> };
+export const ADLIB: Syllable[] = [
+  {
+    at: 0,
+    dur: 0.38,
+    release: 0.12,
+    pitch: [[0, 232], [0.09, 278], [0.24, 250], [0.38, 196]],
+    vowels: [[0, 760, 1180, 2500], [0.12, 680, 1080, 2450], [0.24, 520, 860, 2400], [0.38, 340, 820, 2300]],
+  },
+  {
+    at: 0.46,
+    dur: 0.62,
+    release: 0.22,
+    pitch: [[0, 250], [0.1, 292], [0.3, 262], [0.5, 190], [0.62, 150]],
+    vowels: [[0, 290, 2250, 3000], [0.08, 420, 2050, 2700], [0.2, 560, 1820, 2520], [0.4, 700, 1650, 2450], [0.62, 720, 1500, 2400]],
+  },
+];
+const ADLIB_STACK: Array<[number, number]> = [[1, 1], [0.5, 0.38]];
+const FORMANTS: Array<[number, number]> = [[7, 1], [10, 0.9], [14, 0.5]];
+const ADLIB_DRIVE = (() => {
+  const curve = new Float32Array(1024);
+  for (let index = 0; index < curve.length; index++) {
+    const x = (index / (curve.length - 1)) * 2 - 1;
+    curve[index] = Math.tanh(2.6 * x) / Math.tanh(2.6);
+  }
+  return curve;
+})();
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
 @Injectable({ providedIn: 'root' })
@@ -52,6 +101,9 @@ export class RunnerAudio {
   private pans: AudioNode[] = [];
   private noiseBuffer?: AudioBuffer;
   private musicNext = 0;
+  private musicStyle: MusicStyle = 'normal';
+  private effectsSilenced = false;
+  private readonly mediaSources = new WeakMap<HTMLMediaElement, GainNode>();
   private night = false;
   private tapeTimer?: number;
   private tapeNodes: AudioScheduledSourceNode[] = [];
@@ -208,6 +260,145 @@ export class RunnerAudio {
         this.tone(context, { type: 'square', f, at: at + index * 0.095, dur, gain: 0.08 });
       });
     });
+  }
+
+  setMusicStyle(style: MusicStyle) {
+    this.musicStyle = style;
+    try {
+      this.padFilter?.frequency.setTargetAtTime(style === 'dark' ? 520 : this.night ? 1700 : 900, this.context?.currentTime ?? 0, 0.4);
+    } catch {}
+  }
+
+  setEffectsSilenced(silenced: boolean) {
+    this.effectsSilenced = silenced;
+  }
+
+  areEffectsSilenced() {
+    return this.effectsSilenced;
+  }
+
+  getMusicStyle() {
+    return this.musicStyle;
+  }
+
+  fadeOutMusic() {
+    this.musicWanted = false;
+    this.musicPending = false;
+    this.speedProvider = undefined;
+    this.musicSession++;
+    if (this.musicTimer !== undefined) {
+      window.clearTimeout(this.musicTimer);
+      this.musicTimer = undefined;
+    }
+    this.musicNodes.clear();
+  }
+
+  connectMedia(element: HTMLMediaElement) {
+    const existing = this.mediaSources.get(element);
+    if (existing) return existing;
+    const context = this.ensureContext();
+    const target = this.musicBus ?? this.master;
+    if (!context || !target || typeof context.createMediaElementSource !== 'function') return undefined;
+    try {
+      const source = context.createMediaElementSource(element);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      source.connect(gain);
+      gain.connect(target);
+      this.mediaSources.set(element, gain);
+      return gain;
+    } catch {
+      return undefined;
+    }
+  }
+
+  fadeMedia(gain: GainNode, to: number, seconds: number) {
+    const context = this.context;
+    if (!context) return;
+    try {
+      const now = context.currentTime;
+      gain.gain.cancelScheduledValues?.(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(to * TRACK_GAIN, now + seconds);
+    } catch {
+      gain.gain.value = to * TRACK_GAIN;
+    }
+  }
+
+  playGoat() {
+    this.sfx((context, at) => {
+      for (const [time, f, dur] of GOAT_FANFARE) {
+        this.tone(context, { type: 'square', f, at: at + time, dur, gain: 0.07 });
+        this.tone(context, { type: 'triangle', f, at: at + time, dur, gain: 0.2, send: true });
+      }
+      for (const time of [2.3, 2.5]) GOAT_CHORD.forEach((f) => this.tone(context, { type: 'square', f, at: at + time, dur: 0.12, gain: 0.05 }));
+      GOAT_CHORD.forEach((f, index) => {
+        this.tone(context, { type: 'square', f: f * 2, at: at + 2.7, dur: 0.8, gain: 0.05, vib: 6 });
+        this.tone(context, { type: 'triangle', f: f * 2, at: at + 2.7 + index * 0.02, dur: 0.85, gain: 0.14, send: true });
+      });
+      for (const time of [0, 0.6, 1.2, 2.3, 2.7]) this.tone(context, { type: 'sine', f: 110, to: 46, glide: 0.3, at: at + time, dur: 0.42, gain: 0.42 });
+      for (let time = 0; time < 3.3; time += time >= 1.9 && time < 2.25 ? 0.0375 : 0.075) {
+        this.noise(context, { at: at + time, dur: 0.03, gain: 0.05, type: 'highpass', f: 7000 });
+      }
+      for (const time of [0.3, 0.9, 2.1, 2.7]) this.noise(context, { at: at + time, dur: 0.14, gain: 0.2, type: 'bandpass', f: 1800, q: 0.9 });
+      this.noise(context, { at: at + GOAT_IMPACT, dur: 0.34, gain: 0.4, type: 'lowpass', f: 420, to: 90 });
+      this.tone(context, { type: 'sine', f: 72, to: 34, glide: 0.3, at: at + GOAT_IMPACT, dur: 0.36, gain: 0.5 });
+      this.adlib(context, at + ADLIB_AT);
+    }, false);
+  }
+
+  playShoot() {
+    this.sfx((context, at) => {
+      this.tone(context, { type: 'square', f: 1500, to: 520, glide: 0.07, at, dur: 0.08, gain: 0.07 });
+      this.noise(context, { at, dur: 0.05, gain: 0.08, type: 'highpass', f: 2400 });
+    }, false);
+  }
+
+  playBossHit() {
+    this.sfx((context, at) => {
+      this.noise(context, { at, dur: 0.12, gain: 0.2, type: 'bandpass', f: 2600, q: 6 });
+      this.tone(context, { type: 'triangle', f: 620, to: 300, glide: 0.08, at, dur: 0.11, gain: 0.16 });
+    }, false);
+  }
+
+  playHurt() {
+    this.sfx((context, at) => {
+      this.noise(context, { at, dur: 0.18, gain: 0.24, type: 'lowpass', f: 900, to: 200 });
+      this.tone(context, { type: 'square', f: 260, to: 130, glide: 0.2, at, dur: 0.22, gain: 0.1 });
+      this.tone(context, { type: 'triangle', f: 196, to: 98, glide: 0.2, at: at + 0.02, dur: 0.24, gain: 0.22 });
+    }, false);
+  }
+
+  playBossShot() {
+    this.sfx((context, at) => {
+      this.tone(context, { type: 'sawtooth', f: 320, to: 110, glide: 0.18, at, dur: 0.2, gain: 0.12 });
+      this.noise(context, { at, dur: 0.16, gain: 0.1, type: 'lowpass', f: 1800, to: 300 });
+    }, false);
+  }
+
+  playBossExplode() {
+    this.sfx((context, at) => {
+      this.noise(context, { at, dur: 1.2, gain: 0.42, type: 'lowpass', f: 2600, to: 90 });
+      this.tone(context, { type: 'sine', f: 95, to: 28, glide: 0.9, at, dur: 1, gain: 0.5 });
+      [0.12, 0.26, 0.41, 0.6].forEach((delay, index) =>
+        this.noise(context, { at: at + delay, dur: 0.18, gain: 0.18 - index * 0.03, type: 'bandpass', f: 1400 - index * 220, q: 1.4 }),
+      );
+    });
+  }
+
+  playSmoke() {
+    this.sfx((context, at) => {
+      this.noise(context, { at, dur: 0.5, gain: 0.16, type: 'bandpass', f: 420, to: 2400, q: 1.1, attack: 0.04 });
+      this.tone(context, { type: 'sine', f: 180, to: 90, glide: 0.3, at, dur: 0.32, gain: 0.16 });
+    }, false);
+  }
+
+  playShine() {
+    this.sfx((context, at) => {
+      [1568, 2093, 2637, 3136, 4186].forEach((f, index) => {
+        this.tone(context, { type: 'sine', f, at: at + index * 0.06, dur: 0.22, gain: 0.07, send: true });
+      });
+    }, false);
   }
 
   startMusic(getSpeed: () => number) {
@@ -489,10 +680,11 @@ export class RunnerAudio {
         }
         this.musicSpeed = getSpeed();
         const drive = Math.min(1, Math.max(0, (this.musicSpeed - 265) / 255));
-        const stepTime = 60 / ((142 + 8 * drive) * 4);
+        const stepTime = this.musicStyle === 'dark' ? 60 / (150 * 4) : 60 / ((142 + 8 * drive) * 4);
         if (this.musicNext < context.currentTime) this.musicNext = context.currentTime + 0.06;
         while (this.musicNext < context.currentTime + 0.14) {
-          this.playBeat(context, this.musicStep, this.musicNext, stepTime, drive);
+          if (this.musicStyle === 'dark') this.playDarkBeat(context, this.musicStep, this.musicNext, stepTime);
+          else this.playBeat(context, this.musicStep, this.musicNext, stepTime, drive);
           this.musicStep++;
           this.musicNext += stepTime;
         }
@@ -595,6 +787,40 @@ export class RunnerAudio {
     }
   }
 
+  private playDarkBeat(context: AudioContext, step: number, at: number, stepTime: number) {
+    const bus = this.musicBus;
+    if (!bus) return;
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const root = DARK_ROOTS[bar % 4];
+    const music = true;
+    if (beat === 0 && bar % 2 === 0) {
+      [0, 6, 12].forEach((interval, index) => {
+        this.tone(context, { type: 'sawtooth', f: hz(root + interval + 24), at, dur: stepTime * 32, gain: 0.03, attack: 0.5, detune: index % 2 ? 12 : -12, out: this.padFilter ?? bus, music });
+      });
+    }
+    if (DARK_KICKS.includes(beat)) {
+      this.tone(context, { type: 'sine', f: 150, to: 36, glide: 0.1, at, dur: 0.26, gain: 0.55, out: bus, music });
+    }
+    this.tone(context, { type: 'sawtooth', f: hz(root + DARK_BASS[beat]), at, dur: stepTime * 0.7, gain: beat % 4 === 0 ? 0.2 : 0.13, attack: 0.004, out: this.drive ?? bus, music });
+    this.noise(context, { at, dur: 0.025, gain: beat % 2 ? 0.05 : 0.08, type: 'highpass', f: 9000, out: this.pans[step % 2] ?? bus, music });
+    if (beat === 8) {
+      this.noise(context, { at, dur: 0.2, gain: 0.26, type: 'bandpass', f: 1200, q: 4, out: bus, music });
+      this.tone(context, { type: 'square', f: 330, to: 290, at, dur: 0.12, gain: 0.07, out: bus, music });
+    }
+    if (beat === 4 || beat === 12) {
+      this.noise(context, { at, dur: 0.06, gain: 0.09, type: 'bandpass', f: 3400, q: 14, out: this.pans[(step + 1) % 2] ?? bus, music });
+    }
+    if (bar % 4 === 3 && beat === 14) {
+      [0, 6].forEach((interval) => this.tone(context, { type: 'square', f: hz(root + interval + 36), at, dur: stepTime * 2, gain: 0.05, out: bus, send: true, music }));
+    }
+    if (bar % 4 === 2) {
+      for (const [start, degree] of DARK_SIREN) {
+        if (start === beat) this.tone(context, { type: 'triangle', f: hz(root + degree + 24), at, dur: stepTime * 3.6, gain: 0.05, vib: 7, out: bus, send: true, music });
+      }
+    }
+  }
+
   private buildMusicBus(context: AudioContext, master: GainNode) {
     const bus = context.createGain();
     bus.gain.value = MUSIC_GAIN;
@@ -647,6 +873,7 @@ export class RunnerAudio {
   }
 
   private sfx(play: (context: AudioContext, at: number) => void, duck = true) {
+    if (this.effectsSilenced) return;
     if (!this.disposed) this.sessionActive = true;
     this.withRunningContext((context) => {
       play(context, context.currentTime + 0.008);
@@ -659,6 +886,116 @@ export class RunnerAudio {
         level.linearRampToValueAtTime(MUSIC_GAIN, now + 0.24);
       } catch {}
     });
+  }
+
+  private adlib(context: AudioContext, at: number) {
+    if (this.disposed || !this.sessionActive || this.isMuted() || !this.master || typeof context.createWaveShaper !== 'function') return;
+    try {
+      const drive = context.createWaveShaper();
+      const tone = context.createBiquadFilter();
+      const out = context.createGain();
+      const echo = context.createDelay(1);
+      const echoBand = context.createBiquadFilter();
+      const feedback = context.createGain();
+      const wet = context.createGain();
+      drive.curve = ADLIB_DRIVE;
+      drive.oversample = '2x';
+      tone.type = 'lowpass';
+      tone.frequency.value = 4600;
+      out.gain.value = ADLIB_GAIN;
+      echo.delayTime.value = ADLIB_ECHO;
+      echoBand.type = 'bandpass';
+      echoBand.frequency.value = 1700;
+      echoBand.Q.value = 0.9;
+      feedback.gain.value = 0.42;
+      wet.gain.value = 0.5;
+      drive.connect(tone);
+      tone.connect(out);
+      out.connect(this.master);
+      out.connect(echo);
+      echo.connect(echoBand);
+      echoBand.connect(feedback);
+      feedback.connect(echo);
+      echoBand.connect(wet);
+      wet.connect(this.master);
+      let end = at;
+      for (const syllable of ADLIB) {
+        for (const [octave, level] of ADLIB_STACK) this.syllable(context, at + syllable.at, syllable, octave, level, drive);
+        end = Math.max(end, at + syllable.at + syllable.dur);
+      }
+      const tail = context.createOscillator();
+      const hush = context.createGain();
+      hush.gain.value = 0;
+      tail.connect(hush);
+      this.track(tail, false, hush, drive, tone, out, echo, echoBand, feedback, wet);
+      tail.start(at);
+      tail.stop(end + 1.6);
+    } catch {}
+  }
+
+  private syllable(context: AudioContext, at: number, syllable: Syllable, octave: number, level: number, out: AudioNode) {
+    const end = at + syllable.dur;
+    const source = context.createOscillator();
+    const tilt = context.createBiquadFilter();
+    const voice = context.createGain();
+    const vibrato = context.createOscillator();
+    const vibratoDepth = context.createGain();
+    source.type = 'sawtooth';
+    const [[, firstPitch], ...pitch] = syllable.pitch;
+    source.frequency.setValueAtTime(firstPitch * octave, at);
+    for (const [time, hz] of pitch) source.frequency.linearRampToValueAtTime(hz * octave, at + time);
+    if (source.detune) source.detune.value = octave < 1 ? 8 : 0;
+    vibrato.frequency.value = 6;
+    vibratoDepth.gain.value = 5 * octave;
+    vibrato.connect(vibratoDepth);
+    vibratoDepth.connect(source.frequency);
+    tilt.type = 'lowpass';
+    tilt.frequency.value = 2600;
+    tilt.Q.value = 0.5;
+    voice.gain.setValueAtTime(0, at);
+    voice.gain.linearRampToValueAtTime(level, at + 0.025);
+    voice.gain.setValueAtTime(level, end - syllable.release);
+    voice.gain.linearRampToValueAtTime(0, end);
+    source.connect(tilt);
+    tilt.connect(voice);
+    const chain: AudioNode[] = [tilt, voice];
+    if (this.noiseBuffer || typeof context.createBuffer === 'function') {
+      if (!this.noiseBuffer) {
+        const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1;
+        this.noiseBuffer = buffer;
+      }
+      const breath = context.createBufferSource();
+      const breathGain = context.createGain();
+      breath.buffer = this.noiseBuffer;
+      breathGain.gain.value = 0.07 * level;
+      breath.connect(breathGain);
+      breathGain.connect(voice);
+      this.track(breath, false, breathGain);
+      breath.start(at, Math.random() * 0.4);
+      breath.stop(end + 0.02);
+    }
+    FORMANTS.forEach(([q, gain], index) => {
+      const band = context.createBiquadFilter();
+      const amount = context.createGain();
+      band.type = 'bandpass';
+      band.Q.value = q;
+      const [[, ...first], ...rest] = syllable.vowels;
+      band.frequency.setValueAtTime(first[index], at);
+      for (const [time, ...formants] of rest) band.frequency.linearRampToValueAtTime(formants[index], at + time);
+      amount.gain.value = gain;
+      voice.connect(band);
+      band.connect(amount);
+      amount.connect(out);
+      chain.push(band, amount);
+    });
+    this.track(source, false, ...chain);
+    this.track(vibrato, false, vibratoDepth);
+    for (const node of [source, vibrato]) {
+      node.start(at);
+      node.stop(end + 0.02);
+    }
   }
 
   private tone(context: AudioContext, tone: Tone) {

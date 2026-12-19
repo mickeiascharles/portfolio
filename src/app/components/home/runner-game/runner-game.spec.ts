@@ -1290,4 +1290,354 @@ describe('RunnerGameComponent', () => {
     component.close();
     expect(disconnect).toHaveBeenCalled();
   });
+  describe('v17 phases', () => {
+    const pointer = (type: string, id: number, x: number, y: number, pointerType = 'touch') =>
+      new PointerEvent(type, { pointerId: id, pointerType, clientX: x, clientY: y, cancelable: true });
+    const enterBoss = () => {
+      const internal = component as any;
+      component.jump();
+      for (const event of internal.phases.update(0.05, 1300)) internal.handlePhaseEvent(event);
+      internal.phases.smokeAge = 1;
+      internal.obstacles = [];
+      internal.updateBattle(0.016, 0.016);
+      internal.boss.state = 'fight';
+      cancelAnimationFrame(internal.frame);
+      return internal;
+    };
+
+    it('shoots on mouse click or quick tap only while a boss is on screen and keeps swipes for movement', () => {
+      const internal = component as any;
+      const canvas = fixture.nativeElement.querySelector('canvas') as HTMLCanvasElement;
+      const fire = spyOn(component, 'fire').and.callThrough();
+      component.jump();
+      internal.playerY = 0;
+      internal.velocityY = 0;
+      canvas.dispatchEvent(pointer('pointerdown', 1, 50, 50, 'mouse'));
+      expect(fire).not.toHaveBeenCalled();
+      expect(internal.velocityY).toBe(-390);
+
+      enterBoss();
+      internal.playerY = 0;
+      internal.velocityY = 0;
+      canvas.dispatchEvent(pointer('pointerdown', 2, 50, 50, 'mouse'));
+      expect(fire).toHaveBeenCalledTimes(1);
+      expect(internal.velocityY).toBe(0);
+      expect(internal.boss.bullets.length).toBe(1);
+
+      internal.boss.cooldown = 0;
+      canvas.dispatchEvent(pointer('pointerdown', 3, 50, 80));
+      canvas.dispatchEvent(pointer('pointerup', 3, 52, 81));
+      expect(fire).toHaveBeenCalledTimes(2);
+      expect(internal.velocityY).toBe(0);
+
+      const now = performance.now();
+      const clock = spyOn(performance, 'now').and.returnValue(now);
+      canvas.dispatchEvent(pointer('pointerdown', 4, 50, 80));
+      clock.and.returnValue(now + 600);
+      canvas.dispatchEvent(pointer('pointerup', 4, 50, 80));
+      expect(fire).toHaveBeenCalledTimes(2);
+      clock.and.callThrough();
+
+      canvas.dispatchEvent(pointer('pointerdown', 5, 50, 120));
+      canvas.dispatchEvent(pointer('pointermove', 5, 52, 60));
+      expect(internal.velocityY).toBe(-390);
+      canvas.dispatchEvent(pointer('pointerup', 5, 52, 60));
+      expect(fire).toHaveBeenCalledTimes(2);
+    });
+
+    it('shoots with F during the fight and ignores it outside boss phases', () => {
+      const internal = component as any;
+      component.jump();
+      const event = new KeyboardEvent('keydown', { code: 'KeyF', cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBeTrue();
+      expect(internal.boss).toBeNull();
+      enterBoss();
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+      expect(internal.boss.bullets.length).toBe(1);
+    });
+
+    it('stops spawning during boss 1, waits for the road to clear, then shows the health bar and dark track', () => {
+      const internal = component as any;
+      const audio = TestBed.inject(RunnerAudio);
+      component.jump();
+      internal.obstacles = [{ id: 'bugs', kind: 'ground', x: 300, y: 160, width: 30, height: 32, phase: 0 }];
+      for (const event of internal.phases.update(0.05, 1300)) internal.handlePhaseEvent(event);
+      internal.phases.smokeAge = 1;
+      internal.updateBattle(0.016, 0.016);
+      expect(internal.boss).toBeNull();
+      internal.moveObstacles(0.016);
+      expect(internal.obstacles.length).toBe(1);
+      internal.obstacles = [];
+      internal.moveObstacles(0.016);
+      expect(internal.obstacles.length).toBe(0);
+      internal.updateBattle(0.016, 0.016);
+      expect(internal.boss.level).toBe(1);
+      expect(audio.getMusicStyle()).toBe('dark');
+      fixture.detectChanges();
+      const bar = fixture.nativeElement.querySelector('app-runner-boss-hud [role="progressbar"]') as HTMLElement;
+      expect(bar.getAttribute('aria-valuenow')).toBe('100');
+      expect(fixture.nativeElement.querySelector('.boss-hint').textContent).toContain('CLIQUE / TOQUE / F: ATIRAR');
+      expect(component.liveMessage()).toContain('Chefe');
+      cancelAnimationFrame(internal.frame);
+    });
+
+    it('spaces obstacles more than five times as far apart and keeps them on the ground during boss 2', () => {
+      const internal = component as any;
+      const gapFor = (phase: string) => {
+        internal.phases.phase = phase;
+        internal.phases.phaseTime = 100;
+        internal.obstacles = [{ id: 'bugs', kind: 'ground', x: 0, y: 160, width: 30, height: 32, phase: 0 }];
+        internal.nextKind = 'ground';
+        let distance = 0;
+        while (internal.obstacles.length === 1 && distance < 5000) {
+          internal.obstacles[0].x = internal.viewWidth - distance;
+          internal.moveObstacles(0);
+          distance += 5;
+        }
+        return distance;
+      };
+      const normal = gapFor('silver');
+      const boss2 = gapFor('boss2');
+      expect(boss2).toBeGreaterThan(normal * 5);
+      internal.phases.phase = 'boss2';
+      for (let index = 0; index < 20; index++) expect(internal.chooseObstacleKind()).toBe('ground');
+    });
+
+    it('takes a life on the first projectile in boss 1, blinks briefly and ends the run on the second hit', () => {
+      const internal = enterBoss();
+      const shot = () => [{ x: 72, y: 176, startY: 176, laneY: 176, vx: -320, lane: 'low', age: 1 }];
+      internal.playerY = 0;
+      expect(component.bossHud()!.lives).toBe(2);
+      expect(component.bossHud()!.maxLives).toBe(2);
+      internal.boss.shots = shot();
+      internal.updateBattle(0.001, 0.001);
+      expect(component.gameState()).toBe('running');
+      expect(component.bossHud()!.lives).toBe(1);
+      expect(internal.boss.shots.length).toBe(0);
+      internal.boss.shots = shot();
+      internal.updateBattle(0.001, 0.001);
+      expect(component.gameState()).toBe('running');
+      internal.hurtAge = 5;
+      internal.boss.shots = shot();
+      internal.updateBattle(0.001, 0.001);
+      expect(component.gameState()).toBe('gameover');
+      expect(component.obstacleHit()).toBe('laser');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.obstacle-hit').textContent).toContain('TIRO DO ROBÔ');
+      expect(component.bossHud()).toBeNull();
+    });
+
+    it('updates the health bar on hits and turns silver after the boss falls, falling back without local files', () => {
+      const internal = enterBoss();
+      const tracks = internal.tracks;
+      spyOn(tracks, 'play').and.returnValue(false);
+      internal.boss.hp = 5;
+      internal.boss.shoot(internal.boss.x - 40, internal.boss.y);
+      for (let index = 0; index < 10; index++) internal.updateBattle(0.016, 0.016);
+      expect(internal.phases.inVictory).toBeTrue();
+      expect(internal.phases.timeScale).toBeLessThan(1);
+      expect(component.liveMessage()).toContain('derrotado');
+      for (let index = 0; index < 80; index++) internal.updateBattle(0.016, 0.016);
+      expect(internal.phases.phase).toBe('silver');
+      expect(internal.boss).toBeNull();
+      expect(component.bossHud()).toBeNull();
+      expect(internal.guardian.shown).toBeFalse();
+      expect(TestBed.inject(RunnerAudio).getMusicStyle()).toBe('normal');
+      expect(internal.tracks.active).toBeFalse();
+      cancelAnimationFrame(internal.frame);
+    });
+
+    it('uses the gold fallback timer when the gold track cannot play', () => {
+      const internal = component as any;
+      component.jump();
+      spyOn(internal.tracks, 'play').and.returnValue(false);
+      internal.phases.phase = 'gold';
+      internal.applyMusic();
+      expect(internal.phases.goldLimit).toBe(60);
+      cancelAnimationFrame(internal.frame);
+    });
+
+    it('starts from ?runnerStart in dev and never sends that run to the ranking', () => {
+      const internal = component as any;
+      const ranking = TestBed.inject(RunnerRanking);
+      const submit = spyOn(ranking, 'submit');
+      internal.devStart = 1250;
+      component.jump();
+      expect(component.score()).toBeGreaterThanOrEqual(1250);
+      expect(component.score()).toBeLessThan(1260);
+      internal.endGame('bugs');
+      expect(component.isNewRecord()).toBeTrue();
+      expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('resets phases on restart and releases tracks, guardian and skins on close', () => {
+      const internal = enterBoss();
+      const tracks = spyOn(internal.tracks, 'dispose').and.callThrough();
+      const guardian = spyOn(internal.guardian, 'dispose').and.callThrough();
+      const skins = spyOn(internal.skins, 'dispose').and.callThrough();
+      internal.endGame('laser');
+      internal.lastCollision = -10000;
+      component.restart();
+      expect(internal.phases.phase).toBe('normal');
+      expect(internal.boss).toBeNull();
+      expect(TestBed.inject(RunnerAudio).getMusicStyle()).toBe('normal');
+      component.close();
+      expect(tracks).toHaveBeenCalled();
+      expect(guardian).toHaveBeenCalled();
+      expect(skins).toHaveBeenCalled();
+    });
+    it('crossfades to the utopia scenery in the guardian phases and back to the city in boss 2 and after', () => {
+      const internal = component as any;
+      const scenery = internal.scenery;
+      component.jump();
+      cancelAnimationFrame(internal.frame);
+      spyOn(scenery, 'load');
+      for (const event of internal.phases.update(0.05, 1100)) internal.handlePhaseEvent(event);
+      expect(scenery.load).toHaveBeenCalled();
+      scenery.status = 'ready';
+      const settle = (phase: string) => {
+        internal.phases.phase = phase;
+        internal.phases.phaseTime = 100;
+        for (let index = 0; index < 120; index++) internal.updateBattle(0.016, 0.016);
+        return scenery.mix;
+      };
+      expect(settle('normal')).toBe(0);
+      expect(settle('silver')).toBe(1);
+      expect(() => internal.draw()).not.toThrow();
+      expect(settle('boss2')).toBe(0);
+      expect(settle('gold')).toBe(1);
+      expect(settle('after')).toBe(0);
+      scenery.status = 'failed';
+      expect(settle('silver')).toBe(0);
+      expect(() => internal.draw()).not.toThrow();
+    });
+
+    it('mutes every sound effect while the local track plays and lets game over sound after it stops', () => {
+      const internal = component as any;
+      const audio = TestBed.inject(RunnerAudio);
+      const context = spyOn(audio as any, 'withRunningContext');
+      audio.setEffectsSilenced(true);
+      audio.playJump();
+      audio.playStep(false);
+      audio.playDuck();
+      audio.playShoot();
+      audio.playShine();
+      audio.playMilestone();
+      audio.playNight(true);
+      expect(context).not.toHaveBeenCalled();
+      component.jump();
+      internal.tracks.current = 'silver';
+      internal.endGame('laser');
+      expect(audio.areEffectsSilenced()).toBeFalse();
+      expect(context).toHaveBeenCalled();
+    });
+
+    it('draws the guardian over the player and not to the side', () => {
+      const internal = component as any;
+      const draw = spyOn(internal.guardian, 'draw');
+      component.jump();
+      cancelAnimationFrame(internal.frame);
+      internal.playerY = -40;
+      internal.draw();
+      const [, centerX, headTop, feet] = draw.calls.mostRecent().args;
+      expect(centerX).toBe(72 + 15 - 4);
+      expect(headTop).toBe(192 - 40 - 66);
+      expect(feet).toBe(192 - 40);
+    });
+  });
+  describe('GOAT', () => {
+    const finishRun = (score: number) => {
+      const internal = component as any;
+      component.jump();
+      cancelAnimationFrame(internal.frame);
+      component.score.set(score);
+      internal.endGame('bugs');
+      fixture.detectChanges();
+      return internal;
+    };
+    const leaderboard = (rows: Array<{ id: string; name: string; score: number }>, sent = true) => {
+      const ranking = TestBed.inject(RunnerRanking);
+      ranking.state.set('ready');
+      ranking.top.set(rows);
+      return spyOn(ranking, 'submit').and.returnValue(sent);
+    };
+
+    it('celebrates a new global first place with the goat, the anthem and then the ranking with the player on top', () => {
+      const audio = TestBed.inject(RunnerAudio);
+      const playGoat = spyOn(audio, 'playGoat');
+      const playNewRecord = spyOn(audio, 'playNewRecord');
+      const submit = leaderboard([{ id: 'other-0000000000000001', name: 'Ana', score: 4200 }]);
+      const internal = finishRun(5000);
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(component.goat()).toBeTrue();
+      expect(playGoat).toHaveBeenCalledTimes(1);
+      expect(playNewRecord).not.toHaveBeenCalled();
+      expect(component.liveMessage()).toContain('GOAT!');
+      expect(component.liveMessage()).toContain('1º lugar');
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('app-runner-goat .goat-title')!.textContent).toContain('GOAT!');
+      expect(element.querySelector('.gameover-card')).toBeNull();
+      const restart = spyOn(component, 'restart').and.callThrough();
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', cancelable: true }));
+      fixture.detectChanges();
+      expect(restart).not.toHaveBeenCalled();
+      expect(component.goat()).toBeFalse();
+      expect(element.querySelector('app-runner-goat')).toBeNull();
+      const first = element.querySelector('.gameover-card .board-row') as HTMLElement;
+      expect(first.classList).toContain('is-goat');
+      expect(first.textContent).toContain('05000');
+      expect(element.querySelector('.board-me')!.textContent).toContain('#1');
+      component.restart();
+      expect(component.gameState()).toBe('gameover');
+      internal.lastCollision = -10000;
+      component.restart();
+      expect(component.goatLeader()).toBeNull();
+    });
+
+    it('opens the ranking when the goat is clicked or the celebration ends', () => {
+      leaderboard([]);
+      finishRun(800);
+      (fixture.nativeElement.querySelector('app-runner-goat') as HTMLElement).click();
+      fixture.detectChanges();
+      expect(component.goat()).toBeFalse();
+      expect(fixture.nativeElement.querySelector('.gameover-card app-runner-leaderboard .is-goat')).toBeTruthy();
+    });
+
+    it('keeps the normal record celebration when the score does not beat the global first place or was not sent', () => {
+      const audio = TestBed.inject(RunnerAudio);
+      const playGoat = spyOn(audio, 'playGoat');
+      const playNewRecord = spyOn(audio, 'playNewRecord');
+      leaderboard([{ id: 'other-0000000000000001', name: 'Ana', score: 9000 }]);
+      finishRun(5000);
+      expect(component.isNewRecord()).toBeTrue();
+      expect(component.goat()).toBeFalse();
+      expect(playNewRecord).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.querySelector('.gameover-card .is-goat')).toBeNull();
+      localStorage.removeItem('portfolio-runner-high-score');
+      (component as any).best.set(0);
+      (TestBed.inject(RunnerRanking).submit as jasmine.Spy).and.returnValue(false);
+      TestBed.inject(RunnerRanking).top.set([]);
+      (component as any).lastCollision = -10000;
+      finishRun(6000);
+      expect(component.goat()).toBeFalse();
+      expect(playGoat).not.toHaveBeenCalled();
+    });
+
+    it('forces the celebration with ?runnerGoat=1 in dev without sending anything to the ranking', () => {
+      const internal = component as any;
+      const submit = leaderboard([{ id: 'other-0000000000000001', name: 'Ana', score: 90000 }]);
+      const playGoat = spyOn(TestBed.inject(RunnerAudio), 'playGoat');
+      internal.devGoat = true;
+      internal.best.set(99999);
+      finishRun(120);
+      expect(internal.devRun).toBeTrue();
+      expect(submit).not.toHaveBeenCalled();
+      expect(component.goat()).toBeTrue();
+      expect(playGoat).toHaveBeenCalled();
+      component.finishGoat();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.gameover-card .is-goat')!.textContent).toContain('00120');
+    });
+  });
 });

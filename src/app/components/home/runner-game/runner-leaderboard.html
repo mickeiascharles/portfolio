@@ -7,13 +7,20 @@
     @switch (view()) {
       @case ('list') {
         <ol class="board-list">
-          @for (entry of ranking.top(); track entry.id; let i = $index) {
+          @for (entry of rows(); track entry.id; let i = $index) {
             <li
               class="board-row"
               [class.is-player]="entry.id === ranking.playerId"
+              [class.is-goat]="i === 0 && leader() !== null"
               [attr.aria-current]="entry.id === ranking.playerId ? 'true' : null"
             >
-              <span class="board-pos">{{ i + 1 }}</span>
+              <span class="board-pos">
+                @if (i === 0 && leader() !== null) {
+                  <i class="bi bi-trophy-fill" role="img" [attr.aria-label]="copy().rankingLeader"></i>
+                } @else {
+                  {{ i + 1 }}
+                }
+              </span>
               <span class="board-name">
                 {{ entry.name }}
                 @if (entry.id === ranking.playerId) {
@@ -40,7 +47,7 @@
     }
   </div>
   @if (view() === 'list' || view() === 'empty') {
-    @if (ranking.position(); as position) {
+    @if (position(); as position) {
       <p class="board-me">{{ copy().rankingPosition }}: <strong>#{{ position }}</strong></p>
     }
   }

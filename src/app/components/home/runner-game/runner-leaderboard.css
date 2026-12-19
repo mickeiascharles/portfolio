@@ -103,3 +103,24 @@
   .board-list, .board-status, .board-me { font-size: 0.72rem; }
   .board-row { line-height: 1.2; }
 }
+
+.board-row.is-goat {
+  background: #d63b2f;
+  color: #f5f1e8;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px #111114, 3px 3px 0 #111114;
+  rotate: -0.6deg;
+  animation: board-goat 1s ease-in-out 3 alternate;
+}
+
+@keyframes board-goat {
+  to {
+    background: #9e241c;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-row.is-goat {
+    animation: none;
+  }
+}

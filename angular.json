@@ -38,6 +38,13 @@
                   "maximumError": "8kB"
                 }
               ],
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public",
+                  "ignore": ["assets/album/*.*", "assets/projetos/*.*", "assets/runner/local/**"]
+                }
+              ],
               "outputHashing": "all"
             },
             "development": {

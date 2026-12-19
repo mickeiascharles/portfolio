@@ -42,6 +42,8 @@ describe('HomeComponent', () => {
     language.setLanguage('pt');
     button.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(unlock).toHaveBeenCalledTimes(1);
     expect(fixture.nativeElement.querySelector('app-runner-game')).toBeTruthy();
     expect(language.text().home.codeSample).toBe(ptSample);

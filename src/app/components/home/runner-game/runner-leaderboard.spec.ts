@@ -91,4 +91,28 @@ describe('RunnerLeaderboardComponent', () => {
     expect(text()).toContain('LEADERBOARD UNAVAILABLE');
     expect(fixture.nativeElement.querySelector('.board-me')).toBeNull();
   });
+  it('puts the new GOAT on top with a trophy and position #1 while the ranking catches up', () => {
+    top.set([
+      { id: 'other-0000000000000001', name: 'Ana', score: 4200 },
+      { id: 'player-0000000000000001', name: 'Mick', score: 900 },
+    ]);
+    state.set('ready');
+    fixture.componentRef.setInput('leader', { id: 'player-0000000000000001', name: 'Mick', score: 5000 });
+    fixture.detectChanges();
+    const rows = fixture.nativeElement.querySelectorAll('.board-row') as NodeListOf<HTMLElement>;
+    expect(rows.length).toBe(2);
+    expect(rows[0].classList).toContain('is-goat');
+    expect(rows[0].classList).toContain('is-player');
+    expect(rows[0].getAttribute('aria-current')).toBe('true');
+    expect(rows[0].textContent).toContain('05000');
+    expect(rows[0].querySelector('.bi-trophy-fill')!.getAttribute('aria-label')).toBe('Novo 1º lugar');
+    expect(rows[1].textContent).toContain('Ana');
+    expect(text()).toContain('SUA POSIÇÃO: #1');
+    state.set('loading');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.board-row').length).toBe(2);
+    fixture.componentRef.setInput('leader', null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.is-goat')).toBeNull();
+  });
 });
