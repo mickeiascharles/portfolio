@@ -42,7 +42,7 @@
                 {
                   "glob": "**/*",
                   "input": "public",
-                  "ignore": ["assets/album/*.*", "assets/projetos/*.*", "assets/runner/local/**"]
+                  "ignore": ["assets/album/*.*", "assets/projetos/*.*"]
                 }
               ],
               "outputHashing": "all"

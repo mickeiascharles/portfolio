@@ -225,6 +225,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   readonly goat = signal(false);
   readonly goatLeader = signal<RankingEntry | null>(null);
   readonly isMuted = signal(false);
+  readonly isWindowFullscreen = signal(false);
   readonly liveMessage = signal('');
   readonly bossHud = signal<{ hp: number; max: number; level: number; lives: number; maxLives: number } | null>(null);
   readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -243,7 +244,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private readonly skins = new RunnerSkins();
   private readonly guardian = new RunnerGuardian();
   private readonly scenery = new RunnerScenery();
-  private readonly tracks = new RunnerTracks(this.audio, undefined, isDevMode());
+  private readonly tracks = new RunnerTracks(this.audio);
   private boss: RunnerBoss | null = null;
   private readonly bossAtlas = new RunnerBossAtlas();
   private bossPending: 0 | 1 | 2 = 0;
@@ -382,6 +383,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       window.addEventListener(eventName, this.onAudioUnlock, { capture: true, passive: true });
     }
     document.addEventListener('visibilitychange', this.onVisibilityChange);
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
     this.focusFrame = requestAnimationFrame(() => {
       this.focusFrame = 0;
       if (this.gameState() !== 'name') this.gameWindow?.nativeElement.focus();
@@ -505,6 +507,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
     this.gameWindow?.nativeElement.focus();
   }
 
+  toggleFullscreen() {
+    const el = this.gameWindow?.nativeElement;
+    if (!el || typeof el.requestFullscreen !== 'function') return;
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      else void el.requestFullscreen().catch(() => undefined);
+    } catch {}
+    el.focus();
+  }
+
   stopDuck() {
     this.isDucking.set(false);
   }
@@ -613,8 +625,16 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   }
 
   private isFullscreen() {
-    return window.matchMedia?.(FULLSCREEN_QUERY).matches ?? window.innerWidth <= 540;
+    return (
+      document.fullscreenElement === this.gameWindow?.nativeElement ||
+      (window.matchMedia?.(FULLSCREEN_QUERY).matches ?? window.innerWidth <= 540)
+    );
   }
+
+  private readonly onFullscreenChange = () => {
+    this.isWindowFullscreen.set(document.fullscreenElement === this.gameWindow?.nativeElement);
+    this.syncCanvasSize();
+  };
 
   private resetTouchAndDuck() {
     this.activePointerId = undefined;
@@ -1085,6 +1105,10 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
       window.removeEventListener(eventName, this.onAudioUnlock, true);
     }
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    if (document.fullscreenElement === this.gameWindow?.nativeElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.audio.pauseSession();

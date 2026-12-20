@@ -17,6 +17,16 @@
       <div class="runner-actions">
         <button
           type="button"
+          class="header-btn runner-fullscreen"
+          [class.is-fullscreen]="isWindowFullscreen()"
+          [attr.aria-label]="isWindowFullscreen() ? copy().exitFullscreenLabel : copy().fullscreenLabel"
+          [attr.aria-pressed]="isWindowFullscreen()"
+          (click)="toggleFullscreen()"
+        >
+          <i class="bi" [class.bi-arrows-fullscreen]="!isWindowFullscreen()" [class.bi-fullscreen-exit]="isWindowFullscreen()" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
           class="header-btn runner-mute"
           [class.is-muted]="isMuted()"
           [attr.aria-label]="isMuted() ? copy().unmuteLabel : copy().muteLabel"

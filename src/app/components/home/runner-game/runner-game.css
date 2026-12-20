@@ -117,6 +117,23 @@
   font-size: 1rem;
 }
 
+.runner-fullscreen {
+  display: none;
+}
+
+.runner-window:fullscreen {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.runner-window:fullscreen .runner-canvas {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
 .runner-hud,
 .runner-title,
 .score-grid span {
@@ -286,6 +303,10 @@
   .runner-hud { padding: 8px 12px; }
   .runner-canvas { height: 100%; aspect-ratio: auto; }
   .runner-ready { padding: 16px 16px 26vh; }
+}
+
+@media (min-width: 1025px) and (min-height: 501px) and (hover: hover) and (pointer: fine) {
+  .runner-fullscreen { display: flex; }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {

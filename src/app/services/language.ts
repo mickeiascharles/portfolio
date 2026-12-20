@@ -23,6 +23,8 @@ type RunnerGameCopy = {
   closeLabel: string;
   muteLabel: string;
   unmuteLabel: string;
+  fullscreenLabel: string;
+  exitFullscreenLabel: string;
   canvasLabel: string;
   bestLabel: string;
   scoreLabel: string;
@@ -241,6 +243,8 @@ const translations: Record<LanguageCode, SiteCopy> = {
         closeLabel: 'Fechar jogo',
         muteLabel: 'Silenciar som',
         unmuteLabel: 'Ativar som',
+        fullscreenLabel: 'Tela cheia',
+        exitFullscreenLabel: 'Sair da tela cheia',
         canvasLabel: 'Jogo de corrida infinita do Mickeias',
         bestLabel: 'RECORDE',
         scoreLabel: 'PONTOS',
@@ -869,6 +873,8 @@ int main(void) {
         closeLabel: 'Close game',
         muteLabel: 'Mute sound',
         unmuteLabel: 'Unmute sound',
+        fullscreenLabel: 'Fullscreen',
+        exitFullscreenLabel: 'Exit fullscreen',
         canvasLabel: 'Mickeias endless runner game',
         bestLabel: 'BEST',
         scoreLabel: 'SCORE',
