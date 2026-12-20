@@ -1,6 +1,6 @@
 export type GuardianStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
-export const GUARDIAN_SOURCES = ['assets/runner/local/guardian-a.webp', 'assets/runner/local/guardian-b.webp'];
+export const GUARDIAN_SOURCES = ['assets/runner/guardian-a.webp', 'assets/runner/guardian-b.webp'];
 export const GUARDIAN_HEIGHT = 58;
 export const GUARDIAN_GAP = 14;
 export const GUARDIAN_FADE = 0.8;
@@ -15,8 +15,6 @@ export class RunnerGuardian {
   private loaded = 0;
   private readonly frames: HTMLImageElement[] = [];
 
-  constructor(readonly enabled = true) {}
-
   get available() {
     return this.status === 'ready';
   }
@@ -26,7 +24,7 @@ export class RunnerGuardian {
   }
 
   load() {
-    if (!this.enabled || this.status !== 'idle') return;
+    if (this.status !== 'idle') return;
     this.status = 'loading';
     for (const src of GUARDIAN_SOURCES) {
       const img = new Image();

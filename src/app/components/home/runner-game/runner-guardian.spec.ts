@@ -30,25 +30,22 @@ describe('local guardian and skins', () => {
     window.Image = originalImage;
   });
 
-  it('never requests the local files when disabled, so production has no 404', () => {
-    const guardian = new RunnerGuardian(false);
-    guardian.load();
-    guardian.load();
-    expect(guardian.enabled).toBeFalse();
+  it('loads the published frames on demand, once, with no dev-only switch', () => {
+    const guardian = new RunnerGuardian();
     expect(created.length).toBe(0);
-    expect(guardian.status).toBe('idle');
-    expect(guardian.available).toBeFalse();
-    guardian.setVisible(true);
-    guardian.update(2);
-    expect(guardian.shown).toBeFalse();
-    expect(new RunnerGuardian().enabled).toBeTrue();
+    guardian.load();
+    guardian.load();
+    expect(created.map((img) => img.src)).toEqual(['assets/runner/guardian-a.webp', 'assets/runner/guardian-b.webp']);
+    expect(GUARDIAN_SOURCES.some((src) => src.includes('/local/'))).toBeFalse();
+    created.forEach((img) => img.onload?.());
+    expect(guardian.available).toBeTrue();
   });
 
   it('keeps the guardian out of the run when its local files are missing', () => {
     const guardian = new RunnerGuardian();
     guardian.load();
     expect(created.map((img) => img.src)).toEqual(GUARDIAN_SOURCES);
-    expect(GUARDIAN_SOURCES.every((src) => src.startsWith('assets/runner/local/guardian-'))).toBeTrue();
+    expect(GUARDIAN_SOURCES.every((src) => /^assets\/runner\/guardian-[ab]\.webp$/.test(src))).toBeTrue();
     created[0].onerror?.();
     expect(guardian.status).toBe('failed');
     guardian.setVisible(true);

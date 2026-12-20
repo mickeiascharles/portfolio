@@ -241,7 +241,7 @@ export class RunnerGameComponent implements AfterViewInit, OnDestroy {
   private elapsed = 0;
   private readonly phases = new RunnerPhases();
   private readonly skins = new RunnerSkins();
-  private readonly guardian = new RunnerGuardian(isDevMode());
+  private readonly guardian = new RunnerGuardian();
   private readonly scenery = new RunnerScenery();
   private readonly tracks = new RunnerTracks(this.audio, undefined, isDevMode());
   private boss: RunnerBoss | null = null;

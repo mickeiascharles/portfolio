@@ -4,6 +4,7 @@ import { LanguageService } from '../../../services/language';
 import { RunnerGameComponent } from './runner-game';
 import { RunnerAudio } from './runner-audio';
 import { RANKING_BACKEND, RunnerRanking } from './runner-ranking';
+import { RunnerTracks } from './runner-tracks';
 
 describe('RunnerGameComponent', () => {
   let fixture: ComponentFixture<RunnerGameComponent>;
@@ -1531,6 +1532,31 @@ describe('RunnerGameComponent', () => {
       internal.endGame('laser');
       expect(audio.areEffectsSilenced()).toBeFalse();
       expect(context).toHaveBeenCalled();
+    });
+
+    it('runs the guardian phases like production: procedural music, guardian visible and sound effects on', () => {
+      const internal = component as any;
+      const audio = TestBed.inject(RunnerAudio);
+      internal.tracks = new RunnerTracks(audio, undefined, false);
+      const play = spyOn(internal.tracks, 'play').and.callThrough();
+      component.jump();
+      cancelAnimationFrame(internal.frame);
+      internal.handlePhaseEvent('preload1');
+      expect(internal.tracks.status('silver')).toBe('idle');
+      expect(internal.guardian.status).toBe('loading');
+      for (const frame of internal.guardian.frames) frame.onload();
+      internal.phases.phase = 'silver';
+      internal.applyMusic();
+      expect(play).toHaveBeenCalledWith('silver');
+      expect(internal.tracks.active).toBeFalse();
+      expect(audio.areEffectsSilenced()).toBeFalse();
+      internal.guardian.setVisible(internal.phases.hasGuardian);
+      internal.guardian.update(2);
+      expect(internal.guardian.shown).toBeTrue();
+      internal.phases.phase = 'gold';
+      internal.applyMusic();
+      expect(internal.phases.goldLimit).toBe(60);
+      expect(audio.areEffectsSilenced()).toBeFalse();
     });
 
     it('draws the guardian over the player and not to the side', () => {
